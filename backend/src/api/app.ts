@@ -15,6 +15,7 @@ import { createGoogleAuth } from '../auth/google.js';
 import { createRefreshTokenService } from '../auth/refresh-tokens.js';
 import type { Db } from '../db/client.js';
 import { defaultConnectorRegistry } from '../connectors/registry.js';
+import { startBackgroundJobs } from '../ingestion/background.js';
 import type { SyncScheduler } from '../ingestion/scheduler.js';
 import { createScheduler, createSyncDeps } from '../ingestion/setup.js';
 import type { SyncDeps } from '../ingestion/sync.js';
@@ -39,6 +40,8 @@ export interface AppDeps {
   /** Tests pass their own (fake embedder, test connectors). Built from config otherwise. */
   sync?: SyncDeps;
   scheduler?: SyncScheduler;
+  /** Scheduled syncs and cleanup (the server turns this on; tests leave it off). */
+  backgroundJobs?: boolean;
   /** Tests pass a fake fetch for provider APIs (Google, Slack…). */
   fetchImpl?: typeof fetch;
   /** Tests pass fake chat models. Built from config otherwise. */
@@ -90,6 +93,15 @@ export async function buildApp({ config, db, ...overrides }: AppDeps): Promise<F
   const scheduler = overrides.scheduler ?? createScheduler(config, sync, app.log);
   // Lets in-process syncs finish (or stop) before the database closes.
   app.addHook('onClose', () => scheduler.close());
+  if (overrides.backgroundJobs) {
+    const stop = startBackgroundJobs({
+      db,
+      scheduler,
+      log: app.log,
+      syncIntervalMinutes: config.SYNC_INTERVAL_MINUTES,
+    });
+    app.addHook('onClose', async () => stop());
+  }
 
   await app.register(authPlugin, { accessTokens, db });
   await app.register(healthRoutes, { db });
