@@ -1,4 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "rewrites": [
+    { "source": "/v1/:path*", "destination": "https://findr-hyj1.onrender.com/v1/:path*" },
+    { "source": "/healthz", "destination": "https://findr-hyj1.onrender.com/healthz" },
+    { "source": "/readyz", "destination": "https://findr-hyj1.onrender.com/readyz" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
 }
