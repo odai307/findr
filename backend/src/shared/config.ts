@@ -94,6 +94,8 @@ export const configSchema = z
     PARSER_PYTHON: optionalString,
     /** Minutes between automatic incremental syncs of every connection (0 turns it off). */
     SYNC_INTERVAL_MINUTES: z.coerce.number().int().min(0).default(10),
+    /** Share of real answers checked by the quality judge (fix D3). 0 turns it off. */
+    ANSWER_JUDGE_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0.05),
 
     /** Sending email (invites, verification, password reset). Without a key, emails are logged. */
     RESEND_API_KEY: optionalString,

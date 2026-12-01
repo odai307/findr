@@ -58,6 +58,27 @@ export async function getUsage(db: Db, workspaceId: string, userId: string, days
         AND f.created_at >= date_trunc('day', now()) - make_interval(days => ${days - 1})`),
   );
 
+  // Sampled answer-quality checks (fix D3). Only averages: admins never see the questions.
+  const [q] = rowsOf<{
+    judged: string;
+    faith: string | null;
+    cites: string | null;
+    flagged: string;
+  }>(
+    await db.execute(sql`
+      SELECT COUNT(*) AS judged,
+             AVG((m.quality->>'faithfulness')::float8) AS faith,
+             AVG((m.quality->>'citationAccuracy')::float8) AS cites,
+             COUNT(*) FILTER (WHERE jsonb_array_length(m.quality->'unsupportedClaims') > 0) AS flagged
+      FROM messages m
+      JOIN conversations c ON c.id = m.conversation_id
+      WHERE c.workspace_id = ${workspaceId}
+        AND m.quality IS NOT NULL
+        AND m.created_at >= date_trunc('day', now()) - make_interval(days => ${days - 1})`),
+  );
+  const avgOrNull = (v: string | null | undefined) =>
+    v === null || v === undefined ? null : Number(v);
+
   const perDay = daily.map((d) => ({
     day: d.day,
     searches: Number(d.searches),
@@ -80,5 +101,11 @@ export async function getUsage(db: Db, workspaceId: string, userId: string, days
       completionTokens: Number(m.completion),
     })),
     feedback: { up: Number(fb?.up ?? 0), down: Number(fb?.down ?? 0) },
+    quality: {
+      judged: Number(q?.judged ?? 0),
+      faithfulness: avgOrNull(q?.faith),
+      citationAccuracy: avgOrNull(q?.cites),
+      flagged: Number(q?.flagged ?? 0),
+    },
   };
 }

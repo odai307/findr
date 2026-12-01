@@ -1,3 +1,4 @@
+import type { AnswerQuality } from '../ai/judge.js';
 import { sql } from 'drizzle-orm';
 import {
   customType,
@@ -382,6 +383,8 @@ export const messages = pgTable(
     completionTokens: integer('completion_tokens'),
     latencyMs: integer('latency_ms'),
     ttftMs: integer('ttft_ms'),
+    /** Sampled answer-quality check (fix D3), filled in shortly after the answer. */
+    quality: jsonb('quality').$type<AnswerQuality>(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('messages_conversation_idx').on(t.conversationId, t.createdAt)],

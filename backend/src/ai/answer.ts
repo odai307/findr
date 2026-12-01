@@ -10,7 +10,15 @@ import { parseQuery } from '../search/query-parser.js';
 import { AppError } from '../shared/errors.js';
 import { ChatUnavailableError, type ChatModel } from './chat-model.js';
 import { resolveCitations, sanitizeAnswer } from './citations.js';
-import { REWRITE_SYSTEM, rewriteTurn, selectSources, systemPrompt, userTurn } from './prompt.js';
+import { judgeAnswer } from './judge.js';
+import {
+  REWRITE_SYSTEM,
+  rewriteTurn,
+  selectSources,
+  systemPrompt,
+  userTurn,
+  type Source,
+} from './prompt.js';
 
 export interface AnswerDeps {
   db: Db;
@@ -20,6 +28,8 @@ export interface AnswerDeps {
   /** Cheap model for rewriting follow-up questions. */
   rewriter: ChatModel;
   log: FastifyBaseLogger;
+  /** Checks a random sample of answers for unsupported claims (fix D3). Off when absent. */
+  judge?: { model: ChatModel; sampleRate: number; random?: () => number };
 }
 
 export type AnswerEvent =
@@ -166,6 +176,8 @@ export async function streamAnswer(
     conversationId: string;
     /** Who the answer may draw on; defaults to the user's own principals. API keys pass theirs. */
     principals?: string[];
+    /** The numbered sources given to the model (the answer eval judges against them). */
+    onSources?: (sources: Source[]) => void;
   },
   emit: (e: AnswerEvent) => void,
   clientSignal: AbortSignal,
@@ -211,6 +223,7 @@ export async function streamAnswer(
     limit: 10,
   });
   const sources = selectSources(chunks);
+  input.onSources?.(sources);
 
   let answer = '';
   let status: 'complete' | 'error' | 'aborted' = 'complete';
@@ -325,6 +338,22 @@ export async function streamAnswer(
       promptTokens: usage.promptTokens,
       completionTokens: usage.completionTokens,
     });
+  }
+
+  // Sampled quality check, in the background: the user never waits for it.
+  const judge = deps.judge;
+  if (
+    judge &&
+    status === 'complete' &&
+    sources.length &&
+    citations.length &&
+    (judge.random ?? Math.random)() < judge.sampleRate
+  ) {
+    void judgeAnswer(judge.model, { question: rewrittenQuery, answer: content, sources })
+      .then(async (quality) => {
+        if (quality) await db.update(messages).set({ quality }).where(eq(messages.id, messageId));
+      })
+      .catch((err: unknown) => deps.log.warn({ err }, 'Answer quality check failed'));
   }
 
   if (status !== 'aborted') {

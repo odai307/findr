@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
+import { withSearchScope } from '../db/scope.js';
 import type { Embedder } from '../ingestion/embedder.js';
 import type { SearchFilters } from './query-parser.js';
 import { groupResults, rankChunks, type RankedChunk, type SearchResult } from './ranking.js';
@@ -172,7 +173,9 @@ export async function hybridSearch(
         ORDER BY dist LIMIT ${CANDIDATES}) v`
     : sql`SELECT NULL::uuid AS id, NULL::bigint AS rnk WHERE false`;
 
-  const result = await db.execute<Row>(sql`
+  const scope = { workspaceId: opts.workspaceId, principals: opts.principals };
+  const result = await withSearchScope(db, scope, (tx) =>
+    tx.execute<Row>(sql`
     WITH kw AS (${kw}), vec AS (${vec}),
     fused AS (
       SELECT id,
@@ -190,7 +193,8 @@ export async function hybridSearch(
     JOIN chunks c ON c.id = f.id
     JOIN documents d ON d.id = c.document_id AND d.deleted_at IS NULL
     ORDER BY f.score DESC
-    LIMIT ${CANDIDATES * 2}`);
+    LIMIT ${CANDIDATES * 2}`),
+  );
 
   const rows = (Array.isArray(result) ? result : (result as { rows: Row[] }).rows) as Row[];
   const num = (v: number | string | null) => (v === null ? null : Number(v));

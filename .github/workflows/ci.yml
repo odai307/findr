@@ -55,5 +55,9 @@ jobs:
       - name: Search eval
         run: pnpm --filter backend eval --fake --min-recall=0.85
 
+      # Answer pipeline over the golden set (fake model): fails if an answer cites a forbidden doc.
+      - name: Answer eval
+        run: pnpm --filter backend eval:answers --fake
+
       - name: Build
         run: pnpm build

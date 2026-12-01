@@ -151,7 +151,18 @@ export async function buildApp({ config, db, ...overrides }: AppDeps): Promise<F
   await app.register(aiRoutes, {
     prefix: '/v1/workspaces/:workspaceId',
     db,
-    answers: { db, embedder: sync.embedder, log: app.log, ...models },
+    answers: {
+      db,
+      embedder: sync.embedder,
+      log: app.log,
+      ...models,
+      // Only with a real model: the fake one can't judge anything.
+      ...(config.GEMINI_API_KEY &&
+        !overrides.chat &&
+        config.ANSWER_JUDGE_SAMPLE_RATE > 0 && {
+          judge: { model: models.rewriter, sampleRate: config.ANSWER_JUDGE_SAMPLE_RATE },
+        }),
+    },
     userDailyAskLimit: config.USER_DAILY_ASK_LIMIT,
   });
   await app.register(feedbackRoutes, { prefix: '/v1/messages', db });

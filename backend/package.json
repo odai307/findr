@@ -14,7 +14,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "gen:keys": "tsx scripts/gen-keys.ts",
-    "eval": "tsx eval/run.ts"
+    "eval": "tsx eval/run.ts",
+    "eval:answers": "tsx eval/answers.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.5.13",

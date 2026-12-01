@@ -59,6 +59,12 @@ export const adminRoutes: FastifyPluginAsync<{ db: Db }> = async (fastify, { db 
               }),
             ),
             feedback: z.object({ up: z.number(), down: z.number() }),
+            quality: z.object({
+              judged: z.number(),
+              faithfulness: z.number().nullable(),
+              citationAccuracy: z.number().nullable(),
+              flagged: z.number(),
+            }),
           }),
         },
       },
