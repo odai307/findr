@@ -1,3 +1,4 @@
+import { Logo, LogoMark } from './Logo';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   BarChart3,
@@ -244,6 +245,7 @@ function SidebarContent() {
   const admin = isAdmin(workspace.role);
   return (
     <div className="flex h-full flex-col gap-4 p-3">
+      <Logo size={26} className="px-2 pt-1 text-base" />
       <WorkspaceSwitcher />
       <nav aria-label="Main" className="flex flex-col gap-0.5">
         <NavItem to="/" end icon={<Search />}>
@@ -337,6 +339,7 @@ export function AppShell() {
         >
           <MenuIcon className="size-5" />
         </button>
+        <LogoMark size={24} />
         <span className="truncate text-sm font-semibold">{workspace.name}</span>
       </header>
 

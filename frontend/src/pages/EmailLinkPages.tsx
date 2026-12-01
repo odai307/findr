@@ -3,6 +3,7 @@ import { CheckCircle2, MailCheck } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { api, ApiError } from '../lib/api';
+import { Logo } from '../components/Logo';
 import { useAuthStatus } from '../lib/auth';
 import { Button, buttonClass } from '../ui/Button';
 import { Field, Input } from '../ui/Field';
@@ -14,8 +15,8 @@ function Frame({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="flex min-h-screen items-center justify-center px-4 py-12">
       <div className="w-full max-w-sm">
-        <Link to="/" className="text-lg font-semibold">
-          Findr
+        <Link to="/" className="text-lg">
+          <Logo />
         </Link>
         <h1 className="mt-6 text-2xl font-semibold tracking-tight">{title}</h1>
         <div className="mt-6 flex flex-col gap-4">{children}</div>

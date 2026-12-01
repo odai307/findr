@@ -11,6 +11,7 @@ import {
   register,
   type Providers,
 } from '../lib/api';
+import { LogoMark } from '../components/Logo';
 import { rememberNext, safeNext } from '../lib/next';
 import { Button, buttonClass } from '../ui/Button';
 import { Field, Input } from '../ui/Field';
@@ -196,7 +197,10 @@ export function LoginPage() {
   return (
     <main className="grid min-h-screen lg:grid-cols-2">
       <section className="hidden flex-col justify-between bg-accent p-10 text-accent-fg lg:flex">
-        <span className="text-lg font-semibold">Findr</span>
+        <span className="inline-flex items-center gap-2.5 text-lg font-semibold">
+          <LogoMark size={32} className="rounded-[9px] ring-2 ring-white/30" />
+          Findr
+        </span>
         <div>
           <h2 className="max-w-md text-3xl leading-tight font-semibold">
             Find anything your team has written, in seconds.
@@ -219,6 +223,7 @@ export function LoginPage() {
 
       <section className="flex items-center justify-center px-4 py-12">
         <div className="w-full max-w-sm">
+          <LogoMark size={40} className="mb-5 lg:hidden" />
           <h1 className="text-2xl font-semibold tracking-tight">Welcome to Findr</h1>
           <p className="mt-1 text-sm text-muted">
             {next?.startsWith('/invite/')

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="findr-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6366f1" />
+      <stop offset="1" stop-color="#4338ca" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#findr-bg)" />
+  <circle cx="28" cy="28" r="13" fill="none" stroke="#fff" stroke-width="5" />
+  <path d="M37.5 37.5 48 48" stroke="#fff" stroke-width="6" stroke-linecap="round" />
+  <path
+    d="M28 20.5C28.8 25.5 30.5 27.2 35.5 28 30.5 28.8 28.8 30.5 28 35.5 27.2 30.5 25.5 28.8 20.5 28 25.5 27.2 27.2 25.5 28 20.5Z"
+    fill="#fff"
+  />
+</svg>
