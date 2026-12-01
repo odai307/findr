@@ -51,8 +51,9 @@ export const configSchema = z
     DEV_LOGIN_ENABLED: bool,
 
     /**
-     * Redis for the BullMQ job queues (e.g. an Upstash rediss:// URL). When unset in development,
-     * sync jobs run inside the API process instead, so no Redis is needed locally.
+     * Redis for the BullMQ job queues (e.g. an Upstash rediss:// URL), for running several API
+     * servers or a separate worker. When unset, sync jobs run inside the API process, which is
+     * right for one server (local development, or a single free-tier instance).
      */
     REDIS_URL: optionalString.pipe(
       z
@@ -108,9 +109,6 @@ export const configSchema = z
         path: ['DEV_LOGIN_ENABLED'],
         message: 'must be false in production',
       });
-    }
-    if (c.NODE_ENV === 'production' && !c.REDIS_URL) {
-      ctx.addIssue({ code: 'custom', path: ['REDIS_URL'], message: 'is required in production' });
     }
     if (c.NODE_ENV === 'production' && !c.GEMINI_API_KEY && !c.OPENAI_API_KEY) {
       ctx.addIssue({

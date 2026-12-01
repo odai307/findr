@@ -101,7 +101,7 @@ Free-tier notes: requests are rate-limited client-side; a search waits at most 4
 
 | Setting              | Development (default)                                             | Production                                         |
 | -------------------- | ----------------------------------------------------------------- | -------------------------------------------------- |
-| `REDIS_URL` unset    | Syncs run in the background of the API process                    | Not allowed                                        |
+| `REDIS_URL` unset    | Syncs run in the background of the API process                    | Same (fine for one server)                         |
 | `REDIS_URL` set      | API queues jobs in BullMQ; run `pnpm --filter backend dev:worker` | Same; the worker needs `DATABASE_URL=postgres://…` |
 | No `GEMINI_API_KEY`  | Fake embedder and answer model                                    | Not allowed                                        |
 | `GEMINI_API_KEY` set | Gemini embeddings and answers                                     | Same                                               |

@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/.env
+**/.data
+**/coverage
+parser/.venv
+parser/.pytest_cache
+**/__pycache__
+frontend
+architecture
+*.pdf
+.git

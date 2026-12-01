@@ -59,6 +59,6 @@ export function createSyncDeps(
 /** Redis configured → queue for the worker process. Otherwise → run syncs inside the API. */
 export function createScheduler(config: Config, deps: SyncDeps, log: Logger): SyncScheduler {
   if (config.REDIS_URL) return createQueueScheduler(config.REDIS_URL);
-  log.info('REDIS_URL is not set: syncs run inside the API process (development mode).');
+  log.info('REDIS_URL is not set: syncs run inside the API process.');
   return createInProcessScheduler(deps, log);
 }

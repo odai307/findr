@@ -5,9 +5,9 @@ import { buildApp } from './app.js';
 const config = loadConfig();
 const database = await openDatabase(config.DATABASE_URL);
 
-// PGlite lives inside this process, so it's migrated here. A real Postgres is migrated by a
-// separate release step (`pnpm db:migrate`) before new code starts.
-if (config.DATABASE_URL.startsWith('pglite:')) await database.migrate();
+// Apply any new migrations before serving. Safe with one server (the free-tier setup); with
+// several, run `pnpm db:migrate` as a release step instead and set MIGRATE_ON_START=false.
+if (process.env.MIGRATE_ON_START !== 'false') await database.migrate();
 
 const app = await buildApp({ config, db: database.db, backgroundJobs: true });
 
