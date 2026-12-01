@@ -35,7 +35,10 @@ export const configSchema = z
 
     /** Public URL of the web app, e.g. http://localhost:5173 or https://app.example.com */
     WEB_ORIGIN: z.url(),
-    /** Public URL the browser uses to reach the API. Same as WEB_ORIGIN in dev (Vite proxy). */
+    /**
+     * Public URL the browser uses to reach the API. Optional: defaults to WEB_ORIGIN, which is
+     * right whenever the web app forwards /v1 to the API (Vite in development, Vercel in production).
+     */
     API_PUBLIC_URL: z.url(),
 
     /** Ed25519 key pair for signing access tokens, as base64-encoded JWK JSON. See `pnpm gen:keys`. */
@@ -135,8 +138,16 @@ export const configSchema = z
 
 export type Config = z.infer<typeof configSchema>;
 
+/** "https://x.app/" → "https://x.app", so paths can be appended and origins compared. */
+const withoutTrailingSlash = (v: string | undefined) => v?.trim().replace(/\/+$/, '') || undefined;
+
 export function parseConfig(env: Record<string, string | undefined>): Config {
-  const result = configSchema.safeParse(env);
+  const webOrigin = withoutTrailingSlash(env.WEB_ORIGIN);
+  const result = configSchema.safeParse({
+    ...env,
+    WEB_ORIGIN: webOrigin,
+    API_PUBLIC_URL: withoutTrailingSlash(env.API_PUBLIC_URL) ?? webOrigin,
+  });
   if (!result.success) {
     const lines = result.error.issues.map(
       (i) => `  - ${i.path.join('.') || '(root)'}: ${i.message}`,

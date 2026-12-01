@@ -30,6 +30,16 @@ describe('config', () => {
     expect(() => parseConfig({ ...base, GOOGLE_CLIENT_ID: 'id' })).toThrow(/GOOGLE_CLIENT_SECRET/);
   });
 
+  it('defaults API_PUBLIC_URL to WEB_ORIGIN and trims trailing slashes', () => {
+    const { API_PUBLIC_URL: _unused, ...rest } = base;
+    const c = parseConfig({ ...rest, WEB_ORIGIN: 'https://findr.vercel.app/' });
+    expect(c.WEB_ORIGIN).toBe('https://findr.vercel.app');
+    expect(c.API_PUBLIC_URL).toBe('https://findr.vercel.app');
+    expect(
+      parseConfig({ ...base, API_PUBLIC_URL: 'https://api.example.com/' }).API_PUBLIC_URL,
+    ).toBe('https://api.example.com');
+  });
+
   it('rejects unknown database URL schemes', () => {
     expect(() => parseConfig({ ...base, DATABASE_URL: 'mysql://x' })).toThrow(/DATABASE_URL/);
   });
