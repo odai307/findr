@@ -9,6 +9,7 @@ import {
   type Embedder,
 } from './embedder.js';
 import { createInProcessScheduler, createQueueScheduler, type SyncScheduler } from './scheduler.js';
+import { createFileExtractor, createPythonParser, type FileExtractor } from './files.js';
 import type { SyncDeps } from './sync.js';
 
 /** Gemini (free tier) if its key is set, else OpenAI, else a fake local embedder (dev only). */
@@ -35,13 +36,23 @@ export function createSyncDeps(
   config: Config,
   db: Db,
   log: Logger,
-  overrides: { embedder?: Embedder; connectors?: ConnectorRegistry } = {},
+  overrides: {
+    embedder?: Embedder;
+    connectors?: ConnectorRegistry;
+    fileExtractor?: FileExtractor;
+  } = {},
 ): SyncDeps {
   return {
     db,
     log,
     embedder: overrides.embedder ?? createEmbedder(config, log),
-    connectors: overrides.connectors ?? defaultConnectorRegistry(),
+    connectors: overrides.connectors ?? defaultConnectorRegistry(config),
+    ...(config.CREDENTIALS_KEY && { credentialsKey: config.CREDENTIALS_KEY }),
+    fileExtractor:
+      overrides.fileExtractor ??
+      createFileExtractor(
+        createPythonParser({ ...(config.PARSER_PYTHON && { python: config.PARSER_PYTHON }) }),
+      ),
   };
 }
 

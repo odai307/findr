@@ -1,0 +1,9 @@
+[project]
+name = "findr-parser"
+version = "0.1.0"
+description = "Converts PDF, Word, PowerPoint and Excel files to Markdown-ish text for Findr"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

@@ -1,9 +1,23 @@
 import { and, eq, isNull, lt, ne, notInArray, or, sql } from 'drizzle-orm';
 import type { FastifyBaseLogger as Logger } from 'fastify';
 import type { ConnectorRegistry } from '../connectors/registry.js';
-import type { SyncBatch, SyncContext } from '../connectors/types.js';
+import {
+  ConnectorAuthError,
+  ConnectorRateLimitError,
+  type SyncBatch,
+  type SyncContext,
+} from '../connectors/types.js';
+import { openCredentials, saveCredentials } from '../connections/credentials.js';
 import type { Db } from '../db/client.js';
-import { connections, syncRuns, type Connection, type SyncState } from '../db/schema.js';
+import {
+  connections,
+  groupMemberships,
+  syncRuns,
+  type Connection,
+  type SyncState,
+} from '../db/schema.js';
+import type { FileExtractor } from './files.js';
+import { prepareDocument } from './prepare.js';
 import {
   backfillEmbeddings,
   indexDocument,
@@ -19,6 +33,10 @@ export interface SyncDeps {
   embedder: Embedder;
   connectors: ConnectorRegistry;
   log: Logger;
+  /** Decrypts connection credentials (CREDENTIALS_KEY). Not needed for the demo connector. */
+  credentialsKey?: string;
+  /** Converts files (PDF, Word…) to text. Without it, files are searchable by title only. */
+  fileExtractor?: FileExtractor;
   /**
    * Documents indexed in parallel within one batch (default 4). Their embedding calls overlap;
    * their transactions are still safe on PGlite, which queues queries behind an open transaction.
@@ -27,7 +45,7 @@ export interface SyncDeps {
 }
 
 export interface SyncOutcome {
-  status: 'succeeded' | 'skipped_locked' | 'skipped_inactive';
+  status: 'succeeded' | 'skipped_locked' | 'skipped_inactive' | 'revoked' | 'rate_limited';
   runId?: string;
   kind?: SyncKind;
 }
@@ -110,11 +128,19 @@ export async function runSync(
       .catch((err: unknown) => runLog.warn({ err }, 'Lock heartbeat failed'));
   }, HEARTBEAT_MS);
 
+  let credentials = openCredentials(deps.credentialsKey, conn.encryptedCredentials);
   const ctx: SyncContext = {
     connectionId,
     workspaceId: conn.workspaceId,
     ownerUserId: conn.ownerUserId,
     signal,
+    get credentials() {
+      return credentials;
+    },
+    async saveCredentials(next) {
+      credentials = next;
+      if (deps.credentialsKey) await saveCredentials(db, deps.credentialsKey, connectionId, next);
+    },
   };
   const target: IndexTarget = {
     connectionId,
@@ -149,8 +175,19 @@ export async function runSync(
     for await (const batch of batches) {
       signal.throwIfAborted();
       totals.itemsSeen += batch.upserts.length;
-      await mapWithConcurrency(batch.upserts, deps.indexConcurrency ?? 4, async (doc) => {
-        const r = await indexDocument(db, deps.embedder, target, doc, signal);
+      await mapWithConcurrency(batch.upserts, deps.indexConcurrency ?? 4, async (source) => {
+        const prepared = await prepareDocument(
+          db,
+          connectionId,
+          source,
+          deps.fileExtractor,
+          signal,
+        );
+        if (prepared.skip) {
+          totals.itemsUnchanged++;
+          return;
+        }
+        const r = await indexDocument(db, deps.embedder, target, prepared.doc, signal);
         if (r.outcome === 'unchanged') totals.itemsUnchanged++;
         else totals.itemsUpserted++;
         totals.chunksEmbedded += r.chunksEmbedded;
@@ -169,6 +206,11 @@ export async function runSync(
       state.incremental = state.pendingIncremental;
       delete state.fullCursor;
       delete state.pendingIncremental;
+    }
+    // Group memberships (private channels, teams) decide who sees group-shared documents.
+    if (connector.listGroups) {
+      const groups = await connector.listGroups(ctx);
+      await replaceGroupMemberships(db, conn, groups);
     }
     // Fill in vectors that are missing (outage, quota) or from an older model, a page at a time.
     try {
@@ -203,6 +245,28 @@ export async function runSync(
     return { status: 'succeeded', runId, kind };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    // Access revoked at the provider: stop syncing until the user reconnects. Not retried.
+    if (err instanceof ConnectorAuthError || err instanceof ConnectorRateLimitError) {
+      const revoked = err instanceof ConnectorAuthError;
+      runLog.warn({ err: message }, revoked ? 'Connection access revoked' : 'Provider rate limit');
+      await db
+        .update(connections)
+        .set({
+          status: revoked ? 'revoked' : 'error',
+          lockExpiresAt: null,
+          errorCode: revoked ? 'REVOKED' : 'RATE_LIMITED',
+          errorMessage: revoked
+            ? 'Access was revoked or expired. Reconnect to resume syncing.'
+            : 'The app is rate limiting Findr. The next scheduled sync continues where this one stopped.',
+          syncState: state,
+        })
+        .where(eq(connections.id, connectionId));
+      await db
+        .update(syncRuns)
+        .set({ ...totals, status: 'failed', finishedAt: new Date(), error: message })
+        .where(eq(syncRuns.id, runId));
+      return { status: revoked ? 'revoked' : 'rate_limited', runId, kind };
+    }
     runLog.error({ err }, 'Sync failed');
     await db
       .update(connections)
@@ -225,4 +289,26 @@ export async function runSync(
 
 async function saveState(db: Db, connectionId: string, state: SyncState) {
   await db.update(connections).set({ syncState: state }).where(eq(connections.id, connectionId));
+}
+
+/** Replaces this connection's group memberships with the provider's current list. */
+export async function replaceGroupMemberships(
+  db: Db,
+  conn: Pick<Connection, 'id' | 'workspaceId'>,
+  groups: { principal: string; emails: string[] }[],
+) {
+  const rows = groups.flatMap((g) =>
+    [...new Set(g.emails.map((e) => e.toLowerCase()))].map((email) => ({
+      workspaceId: conn.workspaceId,
+      connectionId: conn.id,
+      principal: g.principal,
+      email,
+    })),
+  );
+  await db.transaction(async (tx) => {
+    await tx.delete(groupMemberships).where(eq(groupMemberships.connectionId, conn.id));
+    for (let i = 0; i < rows.length; i += 500) {
+      await tx.insert(groupMemberships).values(rows.slice(i, i + 500));
+    }
+  });
 }

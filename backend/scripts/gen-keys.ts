@@ -1,4 +1,5 @@
 import { exportJWK, generateKeyPair } from 'jose';
+import { generateMasterKey } from '../src/shared/secrets.js';
 
 /** Prints a fresh Ed25519 key pair as .env lines. Paste them into backend/.env. */
 const { privateKey, publicKey } = await generateKeyPair('EdDSA', {
@@ -10,3 +11,4 @@ const encode = async (key: CryptoKey) =>
 
 console.log(`JWT_PRIVATE_KEY=${await encode(privateKey)}`);
 console.log(`JWT_PUBLIC_KEY=${await encode(publicKey)}`);
+console.log(`CREDENTIALS_KEY=${generateMasterKey()}`);

@@ -25,6 +25,18 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # The Python file parser (PDF, Word, PowerPoint, Excel), in parser/.venv like local dev.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install parser
+        run: |
+          python -m venv parser/.venv
+          parser/.venv/bin/pip install -q -r parser/requirements.txt
+      - name: Parser tests
+        working-directory: parser
+        run: .venv/bin/python -m pytest -q
+
       - name: Format check
         run: pnpm format:check
 

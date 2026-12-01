@@ -1,13 +1,16 @@
 /**
  * The connector contract. A connector only knows how to talk to one app (Gmail, Drive, Slack,
- * the demo dataset…). Everything else — locking, cursor saving, chunking, embedding, retries —
- * is done by the sync engine, so a new connector stays small.
+ * the demo dataset…). Everything else — locking, cursor saving, credentials, file parsing,
+ * chunking, embedding, retries — is done by the sync engine, so a new connector stays small.
  */
 
 export type DocumentType = 'email' | 'file' | 'message_thread' | 'page' | 'issue' | 'pull_request';
 
 /** Opaque, JSON-serializable position in a provider's listing or change feed. */
 export type Cursor = unknown;
+
+/** Decrypted credentials for one connection (OAuth tokens, API tokens…). */
+export type Credentials = Record<string, unknown>;
 
 export interface SourceDocument {
   /** The provider's own ID. Stable across syncs. */
@@ -26,10 +29,21 @@ export interface SourceDocument {
    *   workspace:<workspace id>
    */
   acl: string[];
+  /**
+   * A version marker from the provider (Drive's `version`, an etag…). When it matches what was
+   * indexed last time, the document is skipped without downloading anything.
+   */
+  revision?: string;
   content:
     | { kind: 'text'; text: string; format: 'plain' | 'markdown' | 'html' }
-    // Binary files are downloaded and parsed by the Python parser (phase 4).
-    | { kind: 'file'; mimeType: string; sizeBytes: number };
+    /** Binary files: downloaded only when needed, then converted to text by the parser. */
+    | {
+        kind: 'file';
+        mimeType: string;
+        sizeBytes: number;
+        filename: string;
+        download: () => Promise<Buffer>;
+      };
   metadata?: Record<string, unknown>;
 }
 
@@ -41,12 +55,23 @@ export interface SyncBatch {
   cursor: Cursor;
 }
 
+/** Members of a group (a private Slack channel, a GitHub team…), identified by email. */
+export interface GroupMembership {
+  /** The principal documents use, e.g. `group:slack:C0123`. */
+  principal: string;
+  emails: string[];
+}
+
 export interface SyncContext {
   connectionId: string;
   workspaceId: string;
   /** The platform user who connected the account. Their personal items get `user:<id>`. */
   ownerUserId: string;
   signal: AbortSignal;
+  /** Decrypted credentials (null for the demo connector). */
+  credentials: Credentials | null;
+  /** Saves updated credentials, e.g. after refreshing an access token. */
+  saveCredentials(credentials: Credentials): Promise<void>;
 }
 
 export interface Connector {
@@ -63,4 +88,29 @@ export interface Connector {
 
   /** Changes since `cursor`. The last batch's cursor becomes the next starting point. */
   incrementalSync(ctx: SyncContext, cursor: Cursor): AsyncGenerator<SyncBatch>;
+
+  /** Optional: current members of the groups this connection's documents are shared with. */
+  listGroups?(ctx: SyncContext): Promise<GroupMembership[]>;
+}
+
+/**
+ * The provider rejected the credentials for good (revoked access, deleted token). The sync engine
+ * marks the connection `revoked` so the UI can ask the user to reconnect, instead of retrying.
+ */
+export class ConnectorAuthError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConnectorAuthError';
+  }
+}
+
+/** A provider rate limit; the sync fails gracefully and the next scheduled run continues. */
+export class ConnectorRateLimitError extends Error {
+  constructor(
+    message: string,
+    readonly retryAfterMs: number,
+  ) {
+    super(message);
+    this.name = 'ConnectorRateLimitError';
+  }
 }

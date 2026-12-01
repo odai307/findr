@@ -79,6 +79,25 @@ export const configSchema = z
     GEMINI_FALLBACK_CHAT_MODEL: z.string().default('gemini-flash-latest'),
     /** Questions one user may ask per day (each workspace also has its own daily_ask_limit). */
     USER_DAILY_ASK_LIMIT: z.coerce.number().int().positive().default(50),
+
+    /**
+     * Master key for encrypting connection credentials (OAuth and API tokens), 32 bytes base64.
+     * Generate with `pnpm --filter backend gen:keys`. Needed to connect real apps.
+     */
+    CREDENTIALS_KEY: optionalString.pipe(
+      z
+        .string()
+        .refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64-encoded')
+        .optional(),
+    ),
+    /** Python used for the file parser. Default: parser/.venv if present, else `python`. */
+    PARSER_PYTHON: optionalString,
+    /** Minutes between automatic incremental syncs of every connection (0 turns it off). */
+    SYNC_INTERVAL_MINUTES: z.coerce.number().int().min(0).default(10),
+
+    /** Sending email (invites, verification, password reset). Without a key, emails are logged. */
+    RESEND_API_KEY: optionalString,
+    EMAIL_FROM: z.string().default('Findr <onboarding@resend.dev>'),
   })
   .superRefine((c, ctx) => {
     if (c.NODE_ENV === 'production' && c.DEV_LOGIN_ENABLED) {
@@ -96,6 +115,13 @@ export const configSchema = z
         code: 'custom',
         path: ['GEMINI_API_KEY'],
         message: 'an embeddings key (GEMINI_API_KEY or OPENAI_API_KEY) is required in production',
+      });
+    }
+    if (c.NODE_ENV === 'production' && !c.CREDENTIALS_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CREDENTIALS_KEY'],
+        message: 'is required in production',
       });
     }
     if (Boolean(c.GOOGLE_CLIENT_ID) !== Boolean(c.GOOGLE_CLIENT_SECRET)) {

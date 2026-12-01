@@ -153,7 +153,13 @@ describe('indexDocument', () => {
       target,
       doc('f', '', {
         type: 'file',
-        content: { kind: 'file', mimeType: 'application/pdf', sizeBytes: 10 },
+        content: {
+          kind: 'file',
+          mimeType: 'application/pdf',
+          sizeBytes: 10,
+          filename: 'f.pdf',
+          download: async () => Buffer.from(''),
+        },
       }),
     );
     expect(r.outcome).toBe('awaiting_parser');

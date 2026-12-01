@@ -1,0 +1,7 @@
+# File parsing (design §8.4). Exact versions so every install behaves the same.
+# PyMuPDF stays on 1.x: 2.x pulls in large AI runtimes (onnxruntime) Findr doesn't need.
+PyMuPDF==1.28.2
+python-docx==1.2.0
+python-pptx==1.0.2
+openpyxl==3.1.5
+pytest==9.2.0

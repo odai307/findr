@@ -44,8 +44,10 @@ export const users = pgTable(
     avatarUrl: text('avatar_url'),
     /** Google's stable account ID (the `sub` claim). Null for dev-login users. */
     googleSub: text('google_sub'),
-    /** Set only when a provider (Google) has verified the address. See fix S2. */
+    /** Set when Google verified the address, or the user clicked our verification link (S2). */
     emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
+    /** argon2id hash for password sign-in; null for Google-only and dev-login accounts. */
+    passwordHash: text('password_hash'),
     ...timestamps,
   },
   (t) => [
@@ -478,3 +480,47 @@ export const apiKeys = pgTable(
 );
 
 export type ApiScope = 'search' | 'ask';
+
+// ---------------------------------------------------------------------------
+// Real connectors and password accounts
+// ---------------------------------------------------------------------------
+
+/**
+ * Who belongs to a group that documents are shared with (a private Slack channel, a GitHub
+ * team…), by email. A user gets the group's principal when one of their verified emails is a
+ * member. Replaced on every sync, and updated immediately on Slack membership events (fix S4).
+ */
+export const groupMemberships = pgTable(
+  'group_memberships',
+  {
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    connectionId: uuid('connection_id')
+      .notNull()
+      .references(() => connections.id, { onDelete: 'cascade' }),
+    principal: text('principal').notNull(),
+    email: text('email').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.connectionId, t.principal, t.email] }),
+    index('group_memberships_lookup_idx').on(t.workspaceId, t.email),
+  ],
+);
+
+/** Single-use links for verifying an email address or resetting a password. Stored hashed. */
+export const emailTokens = pgTable(
+  'email_tokens',
+  {
+    id: id(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['verify_email', 'reset_password'] }).notNull(),
+    tokenHash: text('token_hash').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('email_tokens_hash_key').on(t.tokenHash)],
+);
