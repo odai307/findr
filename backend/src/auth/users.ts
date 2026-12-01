@@ -8,7 +8,10 @@ function firstName(name: string) {
   return name.trim().split(/\s+/)[0] || 'My';
 }
 
-async function createUserWithWorkspace(db: Db, values: typeof users.$inferInsert): Promise<User> {
+export async function createUserWithWorkspace(
+  db: Db,
+  values: typeof users.$inferInsert,
+): Promise<User> {
   return db.transaction(async (tx) => {
     const [user] = await tx.insert(users).values(values).returning();
     await createWorkspace(tx as unknown as Db, user!.id, `${firstName(user!.name)}'s workspace`);
@@ -36,6 +39,9 @@ export async function upsertGoogleUser(db: Db, profile: GoogleProfile): Promise<
         name: profile.name,
         avatarUrl: profile.picture,
         emailVerifiedAt: existing.emailVerifiedAt ?? new Date(),
+        // A password set before anyone proved owning this email may have been planted by someone
+        // else; Google just proved ownership, so drop it (the owner can reset one later).
+        ...(!existing.emailVerifiedAt && { passwordHash: null }),
       })
       .where(eq(users.id, existing.id))
       .returning();

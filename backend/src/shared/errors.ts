@@ -11,6 +11,10 @@ export type ErrorCode =
   | 'BUDGET_EXCEEDED'
   | 'GOOGLE_NOT_CONFIGURED'
   | 'OAUTH_FAILED'
+  | 'WEAK_PASSWORD'
+  | 'EMAIL_TAKEN'
+  | 'INVALID_CREDENTIALS'
+  | 'TOKEN_INVALID'
   | 'INTERNAL';
 
 const statusByCode: Record<ErrorCode, number> = {
@@ -25,6 +29,10 @@ const statusByCode: Record<ErrorCode, number> = {
   BUDGET_EXCEEDED: 429,
   GOOGLE_NOT_CONFIGURED: 501,
   OAUTH_FAILED: 400,
+  WEAK_PASSWORD: 400,
+  EMAIL_TAKEN: 409,
+  INVALID_CREDENTIALS: 401,
+  TOKEN_INVALID: 400,
   INTERNAL: 500,
 };
 

@@ -2,6 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { Db } from '../../db/client.js';
+import type { SendEmail } from '../../shared/email.js';
 import {
   acceptInvite,
   auditRename,
@@ -49,10 +50,11 @@ const nameBody = z.object({ name: z.string().trim().min(1).max(80) });
 const idParams = z.object({ id: z.uuid() });
 const memberParams = z.object({ id: z.uuid(), userId: z.uuid() });
 
-export const workspaceRoutes: FastifyPluginAsync<{ db: Db; webOrigin: string }> = async (
-  fastify,
-  { db, webOrigin },
-) => {
+export const workspaceRoutes: FastifyPluginAsync<{
+  db: Db;
+  webOrigin: string;
+  sendEmail?: SendEmail;
+}> = async (fastify, { db, webOrigin, sendEmail }) => {
   const app = fastify.withTypeProvider<ZodTypeProvider>();
   app.addHook('onRequest', app.authenticate);
 
@@ -121,7 +123,7 @@ export const workspaceRoutes: FastifyPluginAsync<{ db: Db; webOrigin: string }> 
     async (request) => ({ data: await listInvites(db, request.params.id, userIdOf(request)) }),
   );
 
-  /** Returns a one-time invite link to share (Findr doesn't send email). */
+  /** Emails the invite (or logs it, without RESEND_API_KEY) and returns the one-time link too. */
   app.post(
     '/:id/invites',
     {
@@ -138,7 +140,23 @@ export const workspaceRoutes: FastifyPluginAsync<{ db: Db; webOrigin: string }> 
         userIdOf(request),
         request.body,
       );
-      return reply.status(201).send({ invite, inviteUrl: `${webOrigin}/invite/${token}` });
+      const inviteUrl = `${webOrigin}/invite/${token}`;
+      if (sendEmail) {
+        const ws = await getWorkspaceForUser(db, request.params.id, userIdOf(request));
+        await sendEmail({
+          to: invite.email,
+          subject: `You're invited to ${ws.name} on Findr`,
+          text: [
+            `You've been invited to join "${ws.name}" on Findr as ${invite.role}.`,
+            '',
+            `Accept the invite here (sign in with ${invite.email}):`,
+            inviteUrl,
+            '',
+            'The link works once and expires in 7 days.',
+          ].join('\n'),
+        }).catch((err: unknown) => request.log.error({ err }, 'Could not send the invite email'));
+      }
+      return reply.status(201).send({ invite, inviteUrl });
     },
   );
 

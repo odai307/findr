@@ -102,7 +102,7 @@ describe('auth', () => {
 
   it('reports which sign-in methods are available', async () => {
     const res = await ctx.app.inject({ method: 'GET', url: '/v1/auth/providers' });
-    expect(res.json()).toEqual({ google: false, devLogin: true });
+    expect(res.json()).toEqual({ google: false, devLogin: true, password: true });
   });
 
   it('validates request bodies with a standard error shape', async () => {

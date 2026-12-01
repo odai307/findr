@@ -21,6 +21,7 @@ import type { SyncScheduler } from '../ingestion/scheduler.js';
 import { createScheduler, createSyncDeps } from '../ingestion/setup.js';
 import type { SyncDeps } from '../ingestion/sync.js';
 import type { Config } from '../shared/config.js';
+import { createEmailSender, type SendEmail } from '../shared/email.js';
 import { loggerOptions } from '../shared/logger.js';
 import { authPlugin } from './plugins/auth.js';
 import { errorHandler } from './plugins/errors.js';
@@ -45,6 +46,8 @@ export interface AppDeps {
   backgroundJobs?: boolean;
   /** Tests pass a fake fetch for provider APIs (Google, Slack…). */
   fetchImpl?: typeof fetch;
+  /** Tests capture outgoing email. Resend (or the log) otherwise. */
+  sendEmail?: SendEmail;
   /** Tests pass fake chat models. Built from config otherwise. */
   chat?: { chat: ChatModel; rewriter: ChatModel };
 }
@@ -107,6 +110,14 @@ export async function buildApp({ config, db, ...overrides }: AppDeps): Promise<F
     app.addHook('onClose', async () => stop());
   }
 
+  const sendEmail =
+    overrides.sendEmail ??
+    createEmailSender({
+      ...(config.RESEND_API_KEY && { resendApiKey: config.RESEND_API_KEY }),
+      from: config.EMAIL_FROM,
+      log: app.log,
+    });
+
   await app.register(authPlugin, { accessTokens, db });
   await app.register(healthRoutes, { db });
   await app.register(authRoutes, {
@@ -116,12 +127,14 @@ export async function buildApp({ config, db, ...overrides }: AppDeps): Promise<F
     accessTokens,
     refreshTokens,
     google,
+    sendEmail,
   });
   await app.register(meRoutes, { prefix: '/v1', db });
   await app.register(workspaceRoutes, {
     prefix: '/v1/workspaces',
     db,
     webOrigin: config.WEB_ORIGIN,
+    sendEmail,
   });
   await app.register(inviteRoutes, { prefix: '/v1/invites', db });
   await app.register(connectionRoutes, {
