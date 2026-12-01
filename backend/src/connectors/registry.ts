@@ -1,14 +1,28 @@
-import { createDemoConnector } from './demo/index.js';
 import type { Config } from '../shared/config.js';
+import { createDemoConnector } from './demo/index.js';
+import { createDriveConnector } from './gdrive/index.js';
 import type { Connector } from './types.js';
 
 export type ConnectorRegistry = (provider: string) => Connector;
 
-/** Maps a provider name to its connector. Real providers (Drive, Slack…) are added in later phases. */
-export function defaultConnectorRegistry(_config?: Config): ConnectorRegistry {
+/** Maps a provider name to its connector, built from the server's config. */
+export function defaultConnectorRegistry(
+  config?: Config,
+  fetchImpl?: typeof fetch,
+): ConnectorRegistry {
   const demo = createDemoConnector();
+  const google = {
+    clientId: config?.GOOGLE_CLIENT_ID ?? '',
+    clientSecret: config?.GOOGLE_CLIENT_SECRET ?? '',
+    ...(fetchImpl && { fetchImpl }),
+  };
+  const connectors: Record<string, () => Connector> = {
+    demo: () => demo,
+    gdrive: () => createDriveConnector(google),
+  };
   return (provider) => {
-    if (provider === 'demo') return demo;
-    throw new Error(`No connector for provider "${provider}"`);
+    const make = connectors[provider];
+    if (!make) throw new Error(`No connector for provider "${provider}"`);
+    return make();
   };
 }

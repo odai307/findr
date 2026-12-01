@@ -36,7 +36,7 @@ export interface TestContext {
 /** A fresh app with its own in-memory Postgres (PGlite), fully migrated. */
 export async function createTestApp(
   overrides: Record<string, string> = {},
-  deps: Pick<AppDeps, 'chat'> = {},
+  deps: Pick<AppDeps, 'chat' | 'fetchImpl' | 'sync'> = {},
 ): Promise<TestContext> {
   const config = await testConfig(overrides);
   const database = await openDatabase(config.DATABASE_URL);

@@ -14,6 +14,7 @@ import { createAccessTokenService } from '../auth/access-tokens.js';
 import { createGoogleAuth } from '../auth/google.js';
 import { createRefreshTokenService } from '../auth/refresh-tokens.js';
 import type { Db } from '../db/client.js';
+import { defaultConnectorRegistry } from '../connectors/registry.js';
 import type { SyncScheduler } from '../ingestion/scheduler.js';
 import { createScheduler, createSyncDeps } from '../ingestion/setup.js';
 import type { SyncDeps } from '../ingestion/sync.js';
@@ -25,6 +26,7 @@ import { adminRoutes } from './routes/admin.js';
 import { aiRoutes, feedbackRoutes } from './routes/ai.js';
 import { apiKeyRoutes } from './routes/api-keys.js';
 import { authRoutes } from './routes/auth.js';
+import { connectRoutes, oauthCallbackRoutes } from './routes/connect.js';
 import { connectionRoutes } from './routes/connections.js';
 import { healthRoutes } from './routes/health.js';
 import { meRoutes } from './routes/me.js';
@@ -37,6 +39,8 @@ export interface AppDeps {
   /** Tests pass their own (fake embedder, test connectors). Built from config otherwise. */
   sync?: SyncDeps;
   scheduler?: SyncScheduler;
+  /** Tests pass a fake fetch for provider APIs (Google, Slack…). */
+  fetchImpl?: typeof fetch;
   /** Tests pass fake chat models. Built from config otherwise. */
   chat?: { chat: ChatModel; rewriter: ChatModel };
 }
@@ -76,7 +80,13 @@ export async function buildApp({ config, db, ...overrides }: AppDeps): Promise<F
         })
       : null;
 
-  const sync = overrides.sync ?? createSyncDeps(config, db, app.log);
+  const sync =
+    overrides.sync ??
+    createSyncDeps(config, db, app.log, {
+      ...(overrides.fetchImpl && {
+        connectors: defaultConnectorRegistry(config, overrides.fetchImpl),
+      }),
+    });
   const scheduler = overrides.scheduler ?? createScheduler(config, sync, app.log);
   // Lets in-process syncs finish (or stop) before the database closes.
   app.addHook('onClose', () => scheduler.close());
@@ -116,6 +126,14 @@ export async function buildApp({ config, db, ...overrides }: AppDeps): Promise<F
     userDailyAskLimit: config.USER_DAILY_ASK_LIMIT,
   });
   await app.register(feedbackRoutes, { prefix: '/v1/messages', db });
+  const connectOpts = {
+    db,
+    config,
+    scheduler,
+    ...(overrides.fetchImpl && { fetchImpl: overrides.fetchImpl }),
+  };
+  await app.register(connectRoutes, { prefix: '/v1/workspaces/:workspaceId', ...connectOpts });
+  await app.register(oauthCallbackRoutes, { prefix: '/v1/oauth', ...connectOpts });
   await app.register(apiKeyRoutes, { prefix: '/v1/workspaces/:workspaceId/api-keys', db });
   await app.register(adminRoutes, { prefix: '/v1/workspaces/:workspaceId', db });
 

@@ -1,8 +1,9 @@
 import { and, eq } from 'drizzle-orm';
 import type { SourceDocument } from '../connectors/types.js';
 import type { Db } from '../db/client.js';
-import { documents } from '../db/schema.js';
+import { documentAcl, documents } from '../db/schema.js';
 import type { FileDocument, FileExtractor } from './files.js';
+import { normalizeAcl } from './normalize.js';
 
 export type Prepared = { skip: true } | { skip: false; doc: SourceDocument };
 
@@ -23,6 +24,7 @@ export async function prepareDocument(
   if (doc.revision) {
     const [existing] = await db
       .select({
+        id: documents.id,
         metadata: documents.metadata,
         indexStatus: documents.indexStatus,
         deletedAt: documents.deletedAt,
@@ -38,7 +40,17 @@ export async function prepareDocument(
       existing.indexStatus === 'indexed' &&
       existing.metadata.revision === doc.revision
     ) {
-      return { skip: true };
+      // Same content. Skip only if who may see it is also the same; a sharing change is
+      // re-indexed (the indexer then updates permissions without re-embedding).
+      const current = await db
+        .select({ principal: documentAcl.principal })
+        .from(documentAcl)
+        .where(eq(documentAcl.documentId, existing.id));
+      const before = current.map((r) => r.principal).sort();
+      const after = normalizeAcl(doc.acl);
+      if (before.length === after.length && before.every((p, i) => p === after[i])) {
+        return { skip: true };
+      }
     }
   }
 
