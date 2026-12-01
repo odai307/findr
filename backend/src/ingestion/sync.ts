@@ -312,3 +312,73 @@ export async function replaceGroupMemberships(
     }
   });
 }
+
+/** A sync context outside a full sync run (live events): credentials, no lock. */
+async function contextFor(deps: SyncDeps, connectionId: string, signal: AbortSignal) {
+  const [conn] = await deps.db.select().from(connections).where(eq(connections.id, connectionId));
+  if (!conn || conn.status === 'paused' || conn.status === 'revoked') return null;
+  let credentials = openCredentials(deps.credentialsKey, conn.encryptedCredentials);
+  const ctx: SyncContext = {
+    connectionId,
+    workspaceId: conn.workspaceId,
+    ownerUserId: conn.ownerUserId,
+    signal,
+    get credentials() {
+      return credentials;
+    },
+    async saveCredentials(next) {
+      credentials = next;
+      if (deps.credentialsKey)
+        await saveCredentials(deps.db, deps.credentialsKey, connectionId, next);
+    },
+  };
+  return { conn, ctx, connector: deps.connectors(conn.provider) };
+}
+
+/**
+ * Re-indexes just the documents a live event touched (e.g. one Slack day or thread), without a
+ * full sync run. Returns how many documents changed.
+ */
+export async function applyItems(
+  deps: SyncDeps,
+  connectionId: string,
+  keys: string[],
+  signal: AbortSignal = new AbortController().signal,
+): Promise<number> {
+  const found = await contextFor(deps, connectionId, signal);
+  const refresh = found?.connector.refreshItems?.bind(found.connector);
+  if (!found || !refresh || !keys.length) return 0;
+  const { conn, ctx } = found;
+  const batch = await refresh(ctx, keys);
+  const target: IndexTarget = {
+    connectionId,
+    workspaceId: conn.workspaceId,
+    provider: conn.provider,
+  };
+  let changed = 0;
+  for (const source of batch.upserts) {
+    const prepared = await prepareDocument(
+      deps.db,
+      connectionId,
+      source,
+      deps.fileExtractor,
+      signal,
+    );
+    if (prepared.skip) continue;
+    const r = await indexDocument(deps.db, deps.embedder, target, prepared.doc, signal);
+    if (r.outcome !== 'unchanged') changed++;
+  }
+  changed += await softDeleteDocuments(deps.db, connectionId, batch.deletions);
+  return changed;
+}
+
+/** Re-reads group memberships right away (e.g. someone left a private channel: fix S4). */
+export async function refreshGroups(
+  deps: SyncDeps,
+  connectionId: string,
+  signal: AbortSignal = new AbortController().signal,
+) {
+  const found = await contextFor(deps, connectionId, signal);
+  if (!found?.connector.listGroups) return;
+  await replaceGroupMemberships(deps.db, found.conn, await found.connector.listGroups(found.ctx));
+}

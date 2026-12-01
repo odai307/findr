@@ -15,6 +15,7 @@ import { createGoogleAuth } from '../auth/google.js';
 import { createRefreshTokenService } from '../auth/refresh-tokens.js';
 import type { Db } from '../db/client.js';
 import { defaultConnectorRegistry } from '../connectors/registry.js';
+import { createSlackLive } from '../connectors/slack/socket.js';
 import { startBackgroundJobs } from '../ingestion/background.js';
 import type { SyncScheduler } from '../ingestion/scheduler.js';
 import { createScheduler, createSyncDeps } from '../ingestion/setup.js';
@@ -99,6 +100,9 @@ export async function buildApp({ config, db, ...overrides }: AppDeps): Promise<F
       scheduler,
       log: app.log,
       syncIntervalMinutes: config.SYNC_INTERVAL_MINUTES,
+      live: createSlackLive(sync, {
+        ...(overrides.fetchImpl && { fetchImpl: overrides.fetchImpl }),
+      }),
     });
     app.addHook('onClose', async () => stop());
   }

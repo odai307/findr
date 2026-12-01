@@ -91,6 +91,9 @@ export interface Connector {
 
   /** Optional: current members of the groups this connection's documents are shared with. */
   listGroups?(ctx: SyncContext): Promise<GroupMembership[]>;
+
+  /** Optional: rebuilds specific documents by key (used by live events). */
+  refreshItems?(ctx: SyncContext, keys: string[]): Promise<SyncBatch>;
 }
 
 /**

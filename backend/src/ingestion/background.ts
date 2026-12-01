@@ -101,6 +101,8 @@ export function startBackgroundJobs(opts: {
   scheduler: SyncScheduler;
   log: Logger;
   syncIntervalMinutes: number;
+  /** Live connections (Slack Socket Mode) to open/close as connections change. */
+  live?: { refresh(): Promise<void>; stop(): void };
 }) {
   const { db, scheduler, log } = opts;
   const timers: NodeJS.Timeout[] = [];
@@ -110,9 +112,12 @@ export function startBackgroundJobs(opts: {
     if (busy) return;
     busy = true;
     try {
-      for (const id of await dueConnections(db, opts.syncIntervalMinutes * 60_000)) {
-        await scheduler.enqueue(id, 'incremental');
+      if (opts.syncIntervalMinutes > 0) {
+        for (const id of await dueConnections(db, opts.syncIntervalMinutes * 60_000)) {
+          await scheduler.enqueue(id, 'incremental');
+        }
       }
+      await opts.live?.refresh();
     } catch (err) {
       log.warn({ err }, 'Scheduled sync check failed');
     } finally {
@@ -128,8 +133,12 @@ export function startBackgroundJobs(opts: {
     }
   };
 
-  if (opts.syncIntervalMinutes > 0) timers.push(setInterval(() => void tick(), 60_000));
+  timers.push(setInterval(() => void tick(), 60_000));
   timers.push(setInterval(() => void cleanup(), 60 * 60_000));
   void cleanup();
-  return () => timers.forEach(clearInterval);
+  void opts.live?.refresh();
+  return () => {
+    timers.forEach(clearInterval);
+    opts.live?.stop();
+  };
 }

@@ -1,6 +1,7 @@
 import type { ProviderId } from '../connections/connect.js';
 import type { Config } from '../shared/config.js';
 import { DRIVE_SCOPE } from './gdrive/index.js';
+import { verifySlackToken } from './slack/index.js';
 
 /**
  * Every app Findr can connect, how it connects, and whether this server is set up for it.
@@ -66,6 +67,32 @@ export const integrations: Integration[] = [
     scopes: [DRIVE_SCOPE],
     setupNeeded: needsGoogle,
     docsUrl: 'https://console.cloud.google.com/apis/library/drive.googleapis.com',
+  },
+  {
+    provider: 'slack',
+    name: 'Slack',
+    description:
+      'Channels the Findr bot is added to. Private channels stay visible only to their members.',
+    method: 'token',
+    visibility: 'workspace',
+    fields: [
+      {
+        name: 'botToken',
+        label: 'Bot token',
+        placeholder: 'xoxb-…',
+        help: 'Slack app → OAuth & Permissions → Bot User OAuth Token.',
+      },
+      {
+        name: 'appToken',
+        label: 'App-level token (for live updates)',
+        placeholder: 'xapp-…',
+        optional: true,
+        help: 'Slack app → Basic Information → App-Level Tokens (scope connections:write), with Socket Mode on.',
+      },
+    ],
+    setupNeeded: needsKey,
+    verify: verifySlackToken,
+    docsUrl: 'https://api.slack.com/apps',
   },
 ];
 

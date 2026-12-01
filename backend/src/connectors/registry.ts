@@ -1,6 +1,7 @@
 import type { Config } from '../shared/config.js';
 import { createDemoConnector } from './demo/index.js';
 import { createDriveConnector } from './gdrive/index.js';
+import { createSlackConnector } from './slack/index.js';
 import type { Connector } from './types.js';
 
 export type ConnectorRegistry = (provider: string) => Connector;
@@ -19,6 +20,7 @@ export function defaultConnectorRegistry(
   const connectors: Record<string, () => Connector> = {
     demo: () => demo,
     gdrive: () => createDriveConnector(google),
+    slack: () => createSlackConnector({ ...(fetchImpl && { fetchImpl }) }),
   };
   return (provider) => {
     const make = connectors[provider];
