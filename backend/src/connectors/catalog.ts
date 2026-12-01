@@ -1,6 +1,7 @@
 import type { ProviderId } from '../connections/connect.js';
 import type { Config } from '../shared/config.js';
 import { DRIVE_SCOPE } from './gdrive/index.js';
+import { GMAIL_SCOPE } from './gmail/index.js';
 import { verifySlackToken } from './slack/index.js';
 
 /**
@@ -67,6 +68,16 @@ export const integrations: Integration[] = [
     scopes: [DRIVE_SCOPE],
     setupNeeded: needsGoogle,
     docsUrl: 'https://console.cloud.google.com/apis/library/drive.googleapis.com',
+  },
+  {
+    provider: 'gmail',
+    name: 'Gmail',
+    description: 'Your email threads from the last year. Always visible only to you.',
+    method: 'oauth',
+    visibility: 'personal',
+    scopes: [GMAIL_SCOPE],
+    setupNeeded: needsGoogle,
+    docsUrl: 'https://console.cloud.google.com/apis/library/gmail.googleapis.com',
   },
   {
     provider: 'slack',
