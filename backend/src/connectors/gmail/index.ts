@@ -190,7 +190,7 @@ export function createGmailConnector(client: GoogleClient): Connector {
       const start = (cursor as { historyId: string }).historyId;
       let pageToken: string | undefined;
       const threadIds = new Set<string>();
-      let latest = start;
+      let latest: string;
       do {
         const params = new URLSearchParams({
           startHistoryId: start,
