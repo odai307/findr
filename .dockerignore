@@ -6,7 +6,8 @@
 parser/.venv
 parser/.pytest_cache
 **/__pycache__
-frontend
+frontend/*
+!frontend/package.json
 architecture
 *.pdf
 .git

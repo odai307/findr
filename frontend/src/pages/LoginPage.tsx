@@ -171,6 +171,9 @@ export function LoginPage() {
   const providers = useQuery({
     queryKey: ['providers'],
     queryFn: () => api<Providers>('/v1/auth/providers'),
+    // The free hosting plan puts the server to sleep when idle; waking it takes up to a minute.
+    retry: 12,
+    retryDelay: 5000,
   });
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(
@@ -232,10 +235,24 @@ export function LoginPage() {
           </p>
 
           <div className="mt-8 flex flex-col gap-4">
-            {providers.isLoading && <Spinner />}
+            {providers.isLoading && (
+              <Spinner
+                label={
+                  providers.failureCount > 0
+                    ? 'Waking up the server… this can take up to a minute after a quiet spell.'
+                    : 'Loading…'
+                }
+              />
+            )}
             {providers.isError && (
               <ErrorNote>
-                Can't reach the server. Start it with <code>pnpm dev</code>.
+                {import.meta.env.DEV ? (
+                  <>
+                    Can't reach the server. Start it with <code>pnpm dev</code>.
+                  </>
+                ) : (
+                  "Can't reach the server right now. Please try again in a minute."
+                )}
               </ErrorNote>
             )}
 
