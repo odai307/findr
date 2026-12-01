@@ -72,7 +72,7 @@ architecture/ design documents
 
 ## Run it locally (no Docker)
 
-Requires Node 22+ (24 for password sign-in, which uses Node's built-in argon2), pnpm, and Python 3.11+ for reading Drive files.
+Requires Node 24+ (password hashing uses its built-in argon2), pnpm, and Python 3.11+ for reading Drive files.
 
 ```sh
 pnpm install
