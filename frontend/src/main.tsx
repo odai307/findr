@@ -13,6 +13,7 @@ import { AdminPage } from './pages/AdminPage';
 import { ApiKeysPage } from './pages/ApiKeysPage';
 import { ConnectionsPage } from './pages/ConnectionsPage';
 import { ConversationsPage } from './pages/ConversationsPage';
+import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from './pages/EmailLinkPages';
 import { InvitePage } from './pages/InvitePage';
 import { LoginPage } from './pages/LoginPage';
 import { MembersPage } from './pages/MembersPage';
@@ -102,6 +103,17 @@ createRoot(document.getElementById('root')!).render(
                       </PublicOnly>
                     }
                   />
+                  <Route
+                    path="/forgot-password"
+                    element={
+                      <PublicOnly>
+                        <ForgotPasswordPage />
+                      </PublicOnly>
+                    }
+                  />
+                  {/* Emailed links work whether or not this browser is signed in. */}
+                  <Route path="/reset-password" element={<ResetPasswordPage />} />
+                  <Route path="/verify-email" element={<VerifyEmailPage />} />
                   <Route path="/invite/:token" element={inWorkspace(<InvitePage />)} />
                   <Route path="/welcome" element={inWorkspace(<OnboardingPage />)} />
                   <Route element={inWorkspace(<AppShell />)}>

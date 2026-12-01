@@ -17,6 +17,8 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   );
 }
 
+const pct = (v: number | null) => (v === null ? '–' : `${Math.round(v * 100)}%`);
+
 export function UsagePage() {
   return (
     <AdminOnly>
@@ -128,6 +130,36 @@ function UsageView() {
                   ))}
                 </tbody>
               </Table>
+            )}
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Answer quality"
+              description="An AI check on a random sample of answers (about 1 in 20): are the claims backed by the sources they cite? Only averages are shown; nobody's questions."
+            />
+            {u.quality.judged === 0 ? (
+              <p className="px-5 py-4 text-sm text-muted">
+                No answers checked in this period. Checks need a Gemini API key on the server.
+              </p>
+            ) : (
+              <div className="grid gap-3 p-5 sm:grid-cols-3">
+                <Stat
+                  label="Faithfulness"
+                  value={pct(u.quality.faithfulness)}
+                  hint="Claims supported by the sources"
+                />
+                <Stat
+                  label="Citation accuracy"
+                  value={pct(u.quality.citationAccuracy)}
+                  hint="Cited source really says it"
+                />
+                <Stat
+                  label="Answers with an unsupported claim"
+                  value={`${u.quality.flagged} of ${u.quality.judged}`}
+                  hint="Checked answers in this period"
+                />
+              </div>
             )}
           </Card>
         </>

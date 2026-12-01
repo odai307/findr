@@ -1,8 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
 import { Search, ShieldCheck, Sparkles } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router';
-import { api, ApiError, devLogin, googleLoginUrl, type Providers } from '../lib/api';
+import { Link, useSearchParams } from 'react-router';
+import {
+  api,
+  ApiError,
+  devLogin,
+  googleLoginUrl,
+  passwordLogin,
+  register,
+  type Providers,
+} from '../lib/api';
 import { rememberNext, safeNext } from '../lib/next';
 import { Button, buttonClass } from '../ui/Button';
 import { Field, Input } from '../ui/Field';
@@ -43,6 +51,119 @@ const points = [
   },
 ];
 
+/** Email + password: sign in, or create an account (tabs). */
+function PasswordForm({ onError }: { onError: (message: string | null) => void }) {
+  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    onError(null);
+    try {
+      if (mode === 'signin') await passwordLogin(email, password);
+      else await register({ email, name, password });
+    } catch (err) {
+      onError(err instanceof ApiError ? err.message : 'Could not reach the server. Is it running?');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const tab = (m: typeof mode, label: string) => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={mode === m}
+      onClick={() => {
+        setMode(m);
+        onError(null);
+      }}
+      className={`flex-1 rounded px-3 py-1.5 text-sm font-medium transition-colors ${
+        mode === m ? 'bg-surface text-fg shadow-sm' : 'text-muted hover:text-fg'
+      }`}
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <Card className="p-4">
+      <div role="tablist" className="mb-4 flex gap-1 rounded-md bg-surface-2 p-1">
+        {tab('signin', 'Sign in')}
+        {tab('signup', 'Create account')}
+      </div>
+      <form onSubmit={submit} className="flex flex-col gap-3">
+        {mode === 'signup' && (
+          <Field label="Name">
+            {(p) => (
+              <Input
+                {...p}
+                required
+                autoComplete="name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            )}
+          </Field>
+        )}
+        <Field label="Email">
+          {(p) => (
+            <Input
+              {...p}
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+            />
+          )}
+        </Field>
+        <Field
+          label="Password"
+          hint={
+            mode === 'signup' ? 'At least 10 characters. A short phrase works well.' : undefined
+          }
+        >
+          {(p) => (
+            <Input
+              {...p}
+              type="password"
+              required
+              minLength={mode === 'signup' ? 10 : undefined}
+              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          )}
+        </Field>
+        <Button type="submit" variant="primary" loading={busy}>
+          {mode === 'signin' ? 'Sign in' : 'Create account'}
+        </Button>
+        {mode === 'signin' && (
+          <Link to="/forgot-password" className="text-center text-sm text-accent hover:underline">
+            Forgot your password?
+          </Link>
+        )}
+      </form>
+    </Card>
+  );
+}
+
+function Divider() {
+  return (
+    <div className="flex items-center gap-3 text-xs text-muted">
+      <span className="h-px flex-1 bg-line" />
+      or
+      <span className="h-px flex-1 bg-line" />
+    </div>
+  );
+}
+
 export function LoginPage() {
   const [params] = useSearchParams();
   const next = safeNext(params.get('next'));
@@ -71,6 +192,7 @@ export function LoginPage() {
     }
   }
 
+  const p = providers.data;
   return (
     <main className="grid min-h-screen lg:grid-cols-2">
       <section className="hidden flex-col justify-between bg-accent p-10 text-accent-fg lg:flex">
@@ -80,12 +202,12 @@ export function LoginPage() {
             Find anything your team has written, in seconds.
           </h2>
           <ul className="mt-8 flex flex-col gap-4">
-            {points.map((p) => (
-              <li key={p.text} className="flex items-center gap-3 text-sm opacity-90">
+            {points.map((pt) => (
+              <li key={pt.text} className="flex items-center gap-3 text-sm opacity-90">
                 <span className="flex size-8 items-center justify-center rounded-md bg-white/15">
-                  {p.icon}
+                  {pt.icon}
                 </span>
-                {p.text}
+                {pt.text}
               </li>
             ))}
           </ul>
@@ -97,7 +219,7 @@ export function LoginPage() {
 
       <section className="flex items-center justify-center px-4 py-12">
         <div className="w-full max-w-sm">
-          <h1 className="text-2xl font-semibold tracking-tight">Sign in to Findr</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Welcome to Findr</h1>
           <p className="mt-1 text-sm text-muted">
             {next?.startsWith('/invite/')
               ? 'Sign in to accept your invitation.'
@@ -112,7 +234,7 @@ export function LoginPage() {
               </ErrorNote>
             )}
 
-            {providers.data?.google && (
+            {p?.google && (
               <a
                 href={googleLoginUrl}
                 onClick={() => rememberNext(next)}
@@ -123,21 +245,23 @@ export function LoginPage() {
               </a>
             )}
 
-            {providers.data?.google && providers.data.devLogin && (
-              <div className="flex items-center gap-3 text-xs text-muted">
-                <span className="h-px flex-1 bg-line" />
-                or
-                <span className="h-px flex-1 bg-line" />
-              </div>
-            )}
+            {p?.google && p.password && <Divider />}
+            {p?.password && <PasswordForm onError={setError} />}
+            {error && <ErrorNote>{error}</ErrorNote>}
 
-            {providers.data?.devLogin && (
-              <Card className="p-4">
-                <form onSubmit={onDevLogin} className="flex flex-col gap-3">
-                  <Field label="Email" hint="Development sign-in: any address works, no password.">
-                    {(p) => (
+            {p?.devLogin && (
+              <details className="group rounded-md border border-dashed border-line p-3">
+                <summary className="cursor-pointer text-sm text-muted select-none">
+                  Development sign-in (no password)
+                </summary>
+                <form onSubmit={onDevLogin} className="mt-3 flex flex-col gap-3">
+                  <Field
+                    label="Email"
+                    hint="Any address works. Only enabled for local development."
+                  >
+                    {(fp) => (
                       <Input
-                        {...p}
+                        {...fp}
                         type="email"
                         required
                         autoComplete="email"
@@ -147,17 +271,16 @@ export function LoginPage() {
                       />
                     )}
                   </Field>
-                  <Button type="submit" variant="primary" loading={busy}>
-                    Sign in
+                  <Button type="submit" loading={busy}>
+                    Sign in as this email
                   </Button>
                 </form>
-              </Card>
+              </details>
             )}
 
-            {providers.data && !providers.data.google && !providers.data.devLogin && (
+            {p && !p.google && !p.devLogin && !p.password && (
               <ErrorNote>No sign-in method is configured on the server.</ErrorNote>
             )}
-            {error && <ErrorNote>{error}</ErrorNote>}
           </div>
         </div>
       </section>

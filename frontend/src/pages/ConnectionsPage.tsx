@@ -1,26 +1,30 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Database,
-  FileText,
-  GitBranch,
   History,
+  KeyRound,
   Loader2,
-  Mail,
-  MessageSquare,
-  NotebookPen,
   Pause,
   Play,
   RefreshCw,
   Trash2,
   Users,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router';
+import {
+  IntegrationCard,
+  providerIcon,
+  TokenDialog,
+  useConnect,
+} from '../components/AddConnection';
 import {
   api,
   ApiError,
   isAdmin,
   providerLabel,
   type Connection,
+  type Integration,
   type SyncRunRow,
 } from '../lib/api';
 import { useWorkspace } from '../lib/workspace';
@@ -36,39 +40,6 @@ const statusTone = {
   error: 'danger',
   revoked: 'warning',
 } as const;
-
-const comingSoon: { name: string; icon: ReactNode; phase: string; text: string }[] = [
-  {
-    name: 'Google Drive',
-    icon: <FileText className="size-5" />,
-    phase: 'Next',
-    text: 'Docs, Sheets, Slides and PDFs, with Drive sharing permissions.',
-  },
-  {
-    name: 'Slack',
-    icon: <MessageSquare className="size-5" />,
-    phase: 'Later',
-    text: 'Channels and threads; private channels only for their members.',
-  },
-  {
-    name: 'Gmail',
-    icon: <Mail className="size-5" />,
-    phase: 'Later',
-    text: 'Your mail, visible only to you.',
-  },
-  {
-    name: 'Notion',
-    icon: <NotebookPen className="size-5" />,
-    phase: 'Later',
-    text: 'Pages and databases.',
-  },
-  {
-    name: 'GitHub',
-    icon: <GitBranch className="size-5" />,
-    phase: 'Later',
-    text: 'Issues, pull requests and READMEs.',
-  },
-];
 
 function when(iso: string | null) {
   return iso ? new Date(iso).toLocaleString() : 'never';
@@ -199,8 +170,29 @@ export function ConnectionsPage() {
     onSettled: refresh,
   });
 
+  const integrations = useQuery({
+    queryKey: ['integrations', workspace.id],
+    queryFn: () => api<{ data: Integration[] }>(`/v1/workspaces/${workspace.id}/integrations`),
+  });
+  const [tokenFor, setTokenFor] = useState<Integration | null>(null);
+  const connect = useConnect(setTokenFor);
+
+  // Coming back from an OAuth consent screen: ?connected=gdrive or ?error=…
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const connected = params.get('connected');
+    const error = params.get('error');
+    if (!connected && !error) return;
+    if (connected) toast(`${providerLabel[connected] ?? connected} connected; indexing started`);
+    if (error) toast(error, 'error');
+    setParams({}, { replace: true });
+    void refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const list = connections.data?.data ?? [];
-  const hasDemo = list.some((c) => c.provider === 'demo');
+  const catalog = integrations.data?.data ?? [];
+  const integrationFor = (provider: string) => catalog.find((i) => i.provider === provider);
 
   return (
     <div>
@@ -223,7 +215,7 @@ export function ConnectionsPage() {
                   className="flex size-10 items-center justify-center rounded-md bg-accent-soft text-accent"
                   aria-hidden
                 >
-                  <Database className="size-5" />
+                  {providerIcon[c.provider] ?? <Database className="size-5" />}
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -256,6 +248,25 @@ export function ConnectionsPage() {
                   )}
                   {c.status === 'error' && c.errorMessage && (
                     <p className="mt-2 text-sm text-danger">{c.errorMessage}</p>
+                  )}
+                  {c.status === 'revoked' && (
+                    <div className="mt-3 flex flex-wrap items-center gap-3 rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-sm">
+                      <span className="flex-1">
+                        {c.errorMessage ??
+                          'Access was revoked or expired. Reconnect to resume syncing.'}
+                      </span>
+                      {c.isOwner && integrationFor(c.provider) && (
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          icon={<KeyRound className="size-3.5" />}
+                          loading={connect.pending === c.provider}
+                          onClick={() => connect.start(integrationFor(c.provider)!)}
+                        >
+                          Reconnect
+                        </Button>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>
@@ -343,54 +354,32 @@ export function ConnectionsPage() {
       </div>
 
       <h2 className="mt-10 mb-3 text-sm font-semibold">Add a connection</h2>
+      {integrations.isLoading && <Spinner />}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <Card className="flex flex-col p-4">
-          <div className="flex items-center gap-3">
-            <span
-              className="flex size-9 items-center justify-center rounded-md bg-accent-soft text-accent"
-              aria-hidden
-            >
-              <Database className="size-5" />
-            </span>
-            <span className="font-medium">Demo data</span>
-          </div>
-          <p className="mt-2 flex-1 text-sm text-muted">
-            A fictional company, Tamarind Labs: 82 emails, docs and Slack threads. Shared with the
-            workspace.
-          </p>
-          <Button
-            className="mt-4"
-            variant="primary"
-            size="sm"
-            loading={addDemo.isPending}
-            disabled={hasDemo}
-            onClick={() => addDemo.mutate()}
-          >
-            {hasDemo ? 'Connected' : 'Connect'}
-          </Button>
-        </Card>
-        {comingSoon.map((s) => (
-          <Card key={s.name} className="flex flex-col p-4 opacity-75">
-            <div className="flex items-center gap-3">
-              <span
-                className="flex size-9 items-center justify-center rounded-md bg-surface-2 text-muted"
-                aria-hidden
-              >
-                {s.icon}
-              </span>
-              <span className="font-medium">{s.name}</span>
-              <Badge>{s.phase === 'Next' ? 'Coming next' : 'Coming later'}</Badge>
-            </div>
-            <p className="mt-2 flex-1 text-sm text-muted">{s.text}</p>
-            <Button className="mt-4" size="sm" disabled>
-              Not available yet
-            </Button>
-          </Card>
+        {catalog.map((i) => (
+          <IntegrationCard
+            key={i.provider}
+            integration={i}
+            connected={list.some((c) => c.provider === i.provider && c.isOwner)}
+            pending={connect.pending === i.provider}
+            onConnect={() => connect.start(i)}
+            onDemo={() => addDemo.mutate()}
+            demoPending={addDemo.isPending}
+          />
         ))}
       </div>
       <p className="mt-4 text-xs text-muted">Signed in as {me.user.email}.</p>
 
       <SyncHistory connection={history} onClose={() => setHistory(null)} />
+      <TokenDialog
+        integration={tokenFor}
+        onClose={() => setTokenFor(null)}
+        onConnected={() => {
+          toast(`${tokenFor?.name ?? 'App'} connected; indexing started`);
+          setTokenFor(null);
+          void refresh();
+        }}
+      />
     </div>
   );
 }

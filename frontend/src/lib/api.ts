@@ -106,6 +106,25 @@ export async function devLogin(email: string, name?: string) {
   setAccessToken(data.accessToken);
 }
 
+async function signInWith(path: string, body: object) {
+  const data = await api<{ accessToken: string }>(path, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+  setAccessToken(data.accessToken);
+}
+
+export const passwordLogin = (email: string, password: string) =>
+  signInWith('/v1/auth/login', { email, password });
+
+export const register = (input: { email: string; name: string; password: string }) =>
+  signInWith('/v1/auth/register', input);
+
+/** After the account is deleted there is nothing to sign out of: just forget the token. */
+export function forgetSession() {
+  setAccessToken(null);
+}
+
 export async function logout() {
   await api('/v1/auth/logout', { method: 'POST' }).catch(() => undefined);
   setAccessToken(null);
@@ -131,6 +150,8 @@ export interface Me {
     name: string;
     avatarUrl: string | null;
     emailVerified: boolean;
+    hasPassword: boolean;
+    signInWithGoogle: boolean;
   };
   workspaces: Workspace[];
 }
@@ -138,6 +159,19 @@ export interface Me {
 export interface Providers {
   google: boolean;
   devLogin: boolean;
+  password: boolean;
+}
+
+export interface Integration {
+  provider: string;
+  name: string;
+  description: string;
+  method: 'demo' | 'oauth' | 'token';
+  /** Why it can't be connected yet (server setup missing), or null when it's ready. */
+  setupNeeded: string | null;
+  docsUrl: string | null;
+  fields: { name: string; label: string; placeholder: string; optional: boolean; help: string }[];
+  redirectUri: string | null;
 }
 
 export interface SyncRun {
@@ -285,6 +319,13 @@ export interface Usage {
     completionTokens: number;
   }[];
   feedback: { up: number; down: number };
+  /** Sampled AI checks of answers against their sources (averages only). */
+  quality: {
+    judged: number;
+    faithfulness: number | null;
+    citationAccuracy: number | null;
+    flagged: number;
+  };
 }
 
 export interface SyncRunRow extends SyncRun {
