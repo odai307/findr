@@ -2,6 +2,8 @@ import type { Config } from '../shared/config.js';
 import { createDemoConnector } from './demo/index.js';
 import { createDriveConnector } from './gdrive/index.js';
 import { createGmailConnector } from './gmail/index.js';
+import { createGitHubConnector } from './github/index.js';
+import { createNotionConnector } from './notion/index.js';
 import { createSlackConnector } from './slack/index.js';
 import type { Connector } from './types.js';
 
@@ -23,6 +25,8 @@ export function defaultConnectorRegistry(
     gdrive: () => createDriveConnector(google),
     gmail: () => createGmailConnector(google),
     slack: () => createSlackConnector({ ...(fetchImpl && { fetchImpl }) }),
+    notion: () => createNotionConnector({ ...(fetchImpl && { fetchImpl }) }),
+    github: () => createGitHubConnector({ ...(fetchImpl && { fetchImpl }) }),
   };
   return (provider) => {
     const make = connectors[provider];

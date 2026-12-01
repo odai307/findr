@@ -133,6 +133,7 @@ export async function runSync(
     connectionId,
     workspaceId: conn.workspaceId,
     ownerUserId: conn.ownerUserId,
+    visibility: conn.visibility,
     signal,
     get credentials() {
       return credentials;
@@ -322,6 +323,7 @@ async function contextFor(deps: SyncDeps, connectionId: string, signal: AbortSig
     connectionId,
     workspaceId: conn.workspaceId,
     ownerUserId: conn.ownerUserId,
+    visibility: conn.visibility,
     signal,
     get credentials() {
       return credentials;

@@ -67,6 +67,11 @@ export interface SyncContext {
   workspaceId: string;
   /** The platform user who connected the account. Their personal items get `user:<id>`. */
   ownerUserId: string;
+  /**
+   * Who the connection is shared with in Findr. Apps that don't expose per-item permissions
+   * (Notion, private GitHub repos) use it: personal → only the owner, workspace → everyone.
+   */
+  visibility: 'personal' | 'workspace';
   signal: AbortSignal;
   /** Decrypted credentials (null for the demo connector). */
   credentials: Credentials | null;

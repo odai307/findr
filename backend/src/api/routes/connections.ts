@@ -129,10 +129,18 @@ export const connectionRoutes: FastifyPluginAsync<{ db: Db; scheduler: SyncSched
     },
     async (request) => {
       const { workspaceId, connectionId } = request.params;
-      return updateConnection(db, workspaceId, connectionId, userIdOf(request), {
+      const before = await getConnection(db, workspaceId, connectionId, userIdOf(request));
+      const updated = await updateConnection(db, workspaceId, connectionId, userIdOf(request), {
         ...(request.body.paused !== undefined && { paused: request.body.paused }),
         ...(request.body.visibility && { visibility: request.body.visibility }),
       });
+      // Sharing changed: re-index so documents get the new permissions (apps without
+      // per-item permissions, like Notion, derive them from the connection).
+      if (updated.visibility !== before.visibility && updated.status !== 'paused') {
+        await resetSyncState(db, connectionId);
+        await scheduler.enqueue(connectionId, 'full');
+      }
+      return updated;
     },
   );
 

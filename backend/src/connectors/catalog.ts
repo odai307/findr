@@ -2,6 +2,8 @@ import type { ProviderId } from '../connections/connect.js';
 import type { Config } from '../shared/config.js';
 import { DRIVE_SCOPE } from './gdrive/index.js';
 import { GMAIL_SCOPE } from './gmail/index.js';
+import { verifyGitHubToken } from './github/index.js';
+import { verifyNotionToken } from './notion/index.js';
 import { verifySlackToken } from './slack/index.js';
 
 /**
@@ -104,6 +106,43 @@ export const integrations: Integration[] = [
     setupNeeded: needsKey,
     verify: verifySlackToken,
     docsUrl: 'https://api.slack.com/apps',
+  },
+  {
+    provider: 'notion',
+    name: 'Notion',
+    description:
+      'Pages shared with your Findr integration. Visible to you, or to everyone if you share the connection.',
+    method: 'token',
+    visibility: 'personal',
+    fields: [
+      {
+        name: 'token',
+        label: 'Internal integration secret',
+        placeholder: 'ntn_…',
+        help: 'notion.so/profile/integrations → New integration → copy the secret, then share pages with it (••• → Connections).',
+      },
+    ],
+    setupNeeded: needsKey,
+    verify: verifyNotionToken,
+    docsUrl: 'https://www.notion.so/profile/integrations',
+  },
+  {
+    provider: 'github',
+    name: 'GitHub',
+    description: 'Issues, pull requests and READMEs of your 30 most active repositories.',
+    method: 'token',
+    visibility: 'personal',
+    fields: [
+      {
+        name: 'token',
+        label: 'Personal access token',
+        placeholder: 'github_pat_…',
+        help: 'GitHub → Settings → Developer settings → Fine-grained tokens, read-only access to Issues, Pull requests and Contents.',
+      },
+    ],
+    setupNeeded: needsKey,
+    verify: verifyGitHubToken,
+    docsUrl: 'https://github.com/settings/personal-access-tokens/new',
   },
 ];
 
