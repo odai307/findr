@@ -2,11 +2,13 @@
 
 Search across your work apps (Google Drive, Slack, Gmail, …) from one search bar, and ask questions that are answered with citations back to the original sources. Each user only sees content they can already see in the source app.
 
-Design docs live in [architecture/](architecture/). Current status: **feature-complete**. Connectors for Google Drive, Gmail, Slack, Notion and GitHub (plus a demo dataset), hybrid search with filters, streamed AI answers with citations, password and Google accounts, teams, API keys, usage and admin pages. The real connectors are tested against simulated APIs; they still need a run against real accounts (see [Connecting real apps](#connecting-real-apps)). Not deployed yet.
+**Live at [findr-me.vercel.app](https://findr-me.vercel.app)** (free hosting: the first visit after a quiet spell takes up to a minute while the server wakes up).
+
+Design docs live in [architecture/](architecture/). Current status: **feature-complete and deployed**. Connectors for Google Drive, Gmail, Slack, Notion and GitHub (plus a demo dataset for local development), hybrid search with filters, streamed AI answers with citations, password and Google accounts, teams, API keys, usage and admin pages. GitHub and Gmail have been used with real accounts; see [Connecting real apps](#connecting-real-apps) for each app's setup.
 
 ## What it does
 
-- **Hybrid search**: keyword search (exact names, codes like `INC-2041`) and meaning search (embeddings, so "days off" finds the vacation policy) run together and are merged with weighted Reciprocal Rank Fusion. Filters can be typed (`source:demo type:email from:esi in:#sales after:2026-02-01`) or picked as chips.
+- **Hybrid search**: keyword search (exact names, codes like `INC-2041`) and meaning search (embeddings, so "days off" finds the vacation policy) run together and are merged with weighted Reciprocal Rank Fusion. Filters can be typed (`source:gmail type:email from:esi in:#sales after:2026-02-01`) or picked as chips.
 - **AI answers with citations**: ask a question, get an answer streamed word by word with `[1]` `[2]` markers that link to the sources. Follow-up questions keep the context (they're rewritten into standalone searches). If the sources don't say, it says it couldn't find it.
 - **Permissions everywhere**: every search and every answer is filtered by the user's access inside SQL, before ranking. A second lock sits in the database itself: search runs as a restricted Postgres role under row-level security policies that hide anything outside the workspace or the user's access, even if a query had a bug. Restricted demo documents never appear, in any mode.
 - **Real connectors**: Drive (Docs, Sheets, Slides, PDFs and Office files, read by a small Python parser; Drive sharing becomes Findr permissions), Gmail (only ever visible to you), Slack (private channels only for their members; live updates over Socket Mode), Notion and GitHub. Syncs run every 10 minutes, retry politely when rate-limited, and ask you to reconnect if access is revoked. Credentials are stored encrypted (AES-256-GCM).
@@ -22,7 +24,7 @@ Design docs live in [architecture/](architecture/). Current status: **feature-co
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Sign in              | Google, email + password (sign in or create an account), or dev sign-in; returns you to where you were going                                                                                                 |
 | Email links          | Forgot password, choose a new password, confirm your email                                                                                                                                                   |
-| Welcome              | First run: name the workspace, add the demo data, watch it index, ask a first question                                                                                                                       |
+| Welcome              | First run: name the workspace, then connect your first app (locally: add the demo data, watch it index, ask a first question)                                                                                |
 | Search               | One box for asking and searching; streamed answer with citation cards; filter chips; highlighted results                                                                                                     |
 | Ask                  | Conversations with follow-ups; history sidebar; thumbs up/down                                                                                                                                               |
 | Connections          | Connect Drive / Gmail (Google consent screen) or Slack / Notion / GitHub (paste a token); status and counts, sync / full resync / pause / share / disconnect, sync history, reconnect when access is revoked |
@@ -60,14 +62,16 @@ backend/     Fastify API + background worker (TypeScript)
   src/ingestion/   normalize, chunk, embed, index, sync engine, job scheduler
   src/search/      query parser, hybrid SQL, ranking
   src/ai/          chat model client, prompt, citations, answer pipeline
-  src/connections/ connection management
+  src/connections/ connection management, encrypted credentials
+  src/workspaces/  members, roles, invites, usage
   src/worker/      BullMQ worker that runs sync jobs when REDIS_URL is set
   eval/            golden questions, metrics and the eval runner
   migrations/      SQL generated by drizzle-kit
   tests/           Vitest tests (run against in-memory PGlite)
 parser/      Python file parser (PDF, Word, PowerPoint, Excel → text with headings)
-frontend/    React + Vite web app
+frontend/    React + Vite web app (vercel.json: hosting rules)
 architecture/ design documents
+Dockerfile   the API image (Node + Python parser) used by Render
 ```
 
 ## Run it locally (no Docker)
@@ -89,7 +93,7 @@ You can create an account with email + password. With `DEV_LOGIN_ENABLED=true` y
 
 **Email** (confirmation, password reset, invites): without `RESEND_API_KEY` the emails are printed in the API's terminal; copy the link from there. With a free [Resend](https://resend.com) key (100 emails a day) they're really sent. Resend's test sender `onboarding@resend.dev` only delivers to your own address; to email others, verify a domain and set `EMAIL_FROM`.
 
-Then open **Connections → Add demo data**, go back to **Search** and ask something like _"When will Harbor get the route optimizer, and did the date change?"_.
+Then open **Connections → Demo data → Connect**, go back to **Search** and ask something like _"When will Harbor get the route optimizer, and did the date change?"_. The demo data (a fictional company) is offered locally by default and hidden in production; `DEMO_DATA_ENABLED=true|false` overrides that.
 
 ### Free tier: one Gemini key
 
@@ -114,8 +118,10 @@ Each app needs a one-time setup. `CREDENTIALS_KEY` must be set (printed by `gen:
 
 1. In [Google Cloud Console](https://console.cloud.google.com), enable the **Google Drive API** and the **Gmail API**.
 2. OAuth consent screen: add the scopes `drive.readonly` and `gmail.readonly`, and add yourself as a **test user** (in testing mode Google allows up to 100 test users, no review needed).
-3. Credentials → your OAuth client → **Authorized redirect URIs**: add `http://localhost:5173/v1/oauth/google/callback` (the Vite dev server forwards it to the API). For sign-in, `http://localhost:5173/v1/auth/google/callback` must be there too.
+3. Credentials → your OAuth client → **Authorized redirect URIs** (not "JavaScript origins"): add `http://localhost:5173/v1/oauth/google/callback` (connecting Drive/Gmail) and `http://localhost:5173/v1/auth/google/callback` (Google sign-in). For the live site add the same two paths on its address, e.g. `https://findr-me.vercel.app/v1/oauth/google/callback` and `https://findr-me.vercel.app/v1/auth/google/callback`.
 4. Put `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in `backend/.env`, restart, then **Connections → Google Drive → Connect**.
+
+While the Google app is in **Testing** mode: only listed test users can connect (up to 100), they see an "unverified app" warning (Advanced → continue), and Drive/Gmail access expires after 7 days (the connection then offers **Reconnect**). If a Google API isn't enabled, the connection says so with Google's link to turn it on.
 
 **Slack**:
 
@@ -129,6 +135,18 @@ Each app needs a one-time setup. `CREDENTIALS_KEY` must be set (printed by `gen:
 **GitHub**: Settings → Developer settings → [Fine-grained tokens](https://github.com/settings/personal-access-tokens/new) → choose the repositories, read-only access to **Issues**, **Pull requests** and **Contents** → paste the token in Findr.
 
 Known limits: Notion and GitHub don't report deletions, so a deleted page or issue disappears at the next full resync; Google "anyone with the link" and domain-wide sharing don't grant access in Findr (only named people do); Slack edits to old threads arrive through live updates, not the 10-minute sync.
+
+## Deployment (free tier)
+
+| Part     | Service                      | Notes                                                                          |
+| -------- | ---------------------------- | ------------------------------------------------------------------------------ |
+| Web app  | [Vercel](https://vercel.com) | Root directory `frontend`; `frontend/vercel.json` forwards `/v1/*` to the API  |
+| API      | [Render](https://render.com) | Web service from the root `Dockerfile`, free instance, health check `/healthz` |
+| Database | [Neon](https://neon.tech)    | Free Postgres with pgvector; migrations run automatically when the API starts  |
+
+The browser only talks to the Vercel address, and Vercel forwards API calls to Render, so the sign-in cookie stays same-site. Render environment variables: `DATABASE_URL` (Neon), `WEB_ORIGIN` (the Vercel address), `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `CREDENTIALS_KEY` (fresh ones from `gen:keys`), `GEMINI_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, optionally `RESEND_API_KEY`. `API_PUBLIC_URL` defaults to `WEB_ORIGIN`. Pushing to `main` redeploys both.
+
+Free-plan trade-offs: Render sleeps after 15 minutes without visitors (the sign-in page waits while it wakes up, and scheduled syncs pause meanwhile); Neon's free database holds 0.5 GB. Syncs run inside the API process (no Redis needed for one server).
 
 ## Common commands
 
@@ -166,7 +184,7 @@ Known limits: Notion and GitHub don't report deletions, so a deleted page or iss
 | GET    | `/v1/workspaces/:id`                                     | Members only                                                         |
 | PATCH  | `/v1/workspaces/:id`                                     | `{ name }`, owners and admins only                                   |
 | GET    | `/v1/workspaces/:id/connections`                         | Connections with document counts and the last sync run               |
-| POST   | `/v1/workspaces/:id/connections/demo`                    | Connects the demo dataset and starts a full sync                     |
+| POST   | `/v1/workspaces/:id/connections/demo`                    | Connects the demo dataset and starts a full sync (when enabled)      |
 | GET    | `/v1/workspaces/:id/integrations`                        | Apps that can be connected, and what setup each still needs          |
 | POST   | `/v1/workspaces/:id/connections/:provider/authorize`     | Drive / Gmail: returns the Google consent URL                        |
 | POST   | `/v1/workspaces/:id/connections/:provider/token`         | Slack / Notion / GitHub: `{ token… }`, checked with the app, saved   |
