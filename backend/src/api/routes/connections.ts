@@ -13,6 +13,7 @@ import {
 } from '../../connections/service.js';
 import type { Db } from '../../db/client.js';
 import type { SyncScheduler } from '../../ingestion/scheduler.js';
+import { AppError } from '../../shared/errors.js';
 import { userIdOf } from '../plugins/auth.js';
 import { syncRunSchema } from './admin.js';
 
@@ -51,10 +52,11 @@ const wsParams = z.object({ workspaceId: z.uuid() });
 const connParams = z.object({ workspaceId: z.uuid(), connectionId: z.uuid() });
 
 /** Routes under /v1/workspaces/:workspaceId/connections */
-export const connectionRoutes: FastifyPluginAsync<{ db: Db; scheduler: SyncScheduler }> = async (
-  fastify,
-  { db, scheduler },
-) => {
+export const connectionRoutes: FastifyPluginAsync<{
+  db: Db;
+  scheduler: SyncScheduler;
+  demoEnabled: boolean;
+}> = async (fastify, { db, scheduler, demoEnabled }) => {
   const app = fastify.withTypeProvider<ZodTypeProvider>();
   app.addHook('onRequest', app.authenticate);
 
@@ -76,6 +78,7 @@ export const connectionRoutes: FastifyPluginAsync<{ db: Db; scheduler: SyncSched
     '/demo',
     { schema: { params: wsParams, response: { 201: connectionSchema } } },
     async (request, reply) => {
+      if (!demoEnabled) throw new AppError('NOT_FOUND', 'Demo data is turned off on this server.');
       const conn = await createDemoConnection(db, request.params.workspaceId, userIdOf(request));
       await scheduler.enqueue(conn.id, 'full');
       return reply.status(201).send(conn);

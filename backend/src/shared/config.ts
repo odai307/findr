@@ -98,6 +98,8 @@ export const configSchema = z
     PARSER_PYTHON: optionalString,
     /** Minutes between automatic incremental syncs of every connection (0 turns it off). */
     SYNC_INTERVAL_MINUTES: z.coerce.number().int().min(0).default(10),
+    /** Offer the fictional demo dataset. Default: on, except in production. */
+    DEMO_DATA_ENABLED: z.enum(['true', 'false']).optional(),
     /** Share of real answers checked by the quality judge (fix D3). 0 turns it off. */
     ANSWER_JUDGE_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0.05),
 
@@ -137,6 +139,9 @@ export const configSchema = z
   });
 
 export type Config = z.infer<typeof configSchema>;
+
+export const demoDataEnabled = (c: Config) =>
+  c.DEMO_DATA_ENABLED ? c.DEMO_DATA_ENABLED === 'true' : c.NODE_ENV !== 'production';
 
 /** "https://x.app/" → "https://x.app", so paths can be appended and origins compared. */
 const withoutTrailingSlash = (v: string | undefined) => v?.trim().replace(/\/+$/, '') || undefined;

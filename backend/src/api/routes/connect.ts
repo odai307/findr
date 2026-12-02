@@ -12,7 +12,7 @@ import { findIntegration, integrations } from '../../connectors/catalog.js';
 import { exchangeGoogleCode, googleAuthorizeUrl } from '../../connectors/google/oauth.js';
 import type { Db } from '../../db/client.js';
 import type { SyncScheduler } from '../../ingestion/scheduler.js';
-import type { Config } from '../../shared/config.js';
+import { demoDataEnabled, type Config } from '../../shared/config.js';
 import { AppError } from '../../shared/errors.js';
 import { getWorkspaceForUser } from '../../workspaces/service.js';
 import { userIdOf } from '../plugins/auth.js';
@@ -70,16 +70,18 @@ export const connectRoutes: FastifyPluginAsync<Options> = async (fastify, opts) 
     async (request) => {
       await getWorkspaceForUser(db, request.params.workspaceId, userIdOf(request));
       return {
-        data: integrations.map((i) => ({
-          provider: i.provider,
-          name: i.name,
-          description: i.description,
-          method: i.method,
-          setupNeeded: i.setupNeeded(config),
-          docsUrl: i.docsUrl ?? null,
-          fields: (i.fields ?? []).map((f) => ({ ...f, optional: Boolean(f.optional) })),
-          redirectUri: i.method === 'oauth' ? redirectUri : null,
-        })),
+        data: integrations
+          .filter((i) => i.provider !== 'demo' || demoDataEnabled(config))
+          .map((i) => ({
+            provider: i.provider,
+            name: i.name,
+            description: i.description,
+            method: i.method,
+            setupNeeded: i.setupNeeded(config),
+            docsUrl: i.docsUrl ?? null,
+            fields: (i.fields ?? []).map((f) => ({ ...f, optional: Boolean(f.optional) })),
+            redirectUri: i.method === 'oauth' ? redirectUri : null,
+          })),
       };
     },
   );

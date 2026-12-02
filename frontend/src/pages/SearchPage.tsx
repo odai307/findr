@@ -30,11 +30,18 @@ const DATES = [
   { value: '30', label: 'Last 30 days' },
   { value: '365', label: 'Last 12 months' },
 ];
-const SUGGESTIONS = [
+/** Questions about the fictional demo company, shown only when the demo data is connected. */
+const DEMO_SUGGESTIONS = [
   'When will Harbor get the route optimizer, and did the date change?',
   'How many vacation days do I get?',
   'What caused the INC-2041 outage?',
   'budget from:esi',
+];
+const SUGGESTIONS = [
+  'What open issues do I have?',
+  'What changed in my projects recently?',
+  'How do I set up the project locally?',
+  'type:pull_request',
 ];
 const typeIcon: Record<string, ReactNode> = {
   email: <Mail className="size-4" />,
@@ -190,6 +197,9 @@ function SearchView() {
       ]
     : [];
   const nothingConnected = connections.data?.data.length === 0;
+  const suggestions = connections.data?.data.some((c) => c.provider === 'demo')
+    ? DEMO_SUGGESTIONS
+    : SUGGESTIONS;
 
   return (
     <div className="flex flex-col gap-6">
@@ -222,7 +232,7 @@ function SearchView() {
             AI answer with sources
           </label>
           <span>
-            Type filters: <code>source:demo</code> <code>type:email</code> <code>from:esi</code>{' '}
+            Type filters: <code>source:github</code> <code>type:email</code> <code>from:esi</code>{' '}
             <code>in:#sales</code> <code>after:2026-02-01</code>
           </span>
         </div>
@@ -238,13 +248,13 @@ function SearchView() {
               </Link>
             }
           >
-            Add the demo data (a fictional company) on the Connections page to try Findr.
+            Connect an app on the Connections page to start searching.
           </EmptyState>
         ) : (
           <div>
             <p className="mb-3 text-sm font-medium text-muted">Try asking</p>
             <div className="grid gap-2 sm:grid-cols-2">
-              {SUGGESTIONS.map((s) => (
+              {suggestions.map((s) => (
                 <button
                   key={s}
                   type="button"

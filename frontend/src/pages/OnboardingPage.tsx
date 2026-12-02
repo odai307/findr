@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Database, Loader2, MessageSquare, Pencil } from 'lucide-react';
+import { Check, Database, Loader2, MessageSquare, Pencil, Plug } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { api, ApiError, isAdmin, type Connection } from '../lib/api';
+import { api, ApiError, isAdmin, type Connection, type Integration } from '../lib/api';
 import { cn } from '../lib/cn';
 import { markOnboarded } from '../lib/onboarding';
 import { useWorkspace } from '../lib/workspace';
@@ -51,7 +51,10 @@ function Step({
   );
 }
 
-/** First run: name the workspace → add the demo data → watch it sync → ask a first question. */
+/**
+ * First run: name the workspace → add the demo data → watch it sync → ask a first question.
+ * When the server has demo data turned off (production), step 2 sends you to connect a real app.
+ */
 export function OnboardingPage() {
   const { workspace } = useWorkspace();
   const queryClient = useQueryClient();
@@ -79,6 +82,11 @@ export function OnboardingPage() {
       setNamed(true);
     },
   });
+  const integrations = useQuery({
+    queryKey: ['integrations', workspace.id],
+    queryFn: () => api<{ data: Integration[] }>(`/v1/workspaces/${workspace.id}/integrations`),
+  });
+  const demoAvailable = integrations.data?.data.some((i) => i.provider === 'demo') ?? false;
   const addDemo = useMutation({
     mutationFn: () => api<Connection>(`${base}/demo`, { method: 'POST' }),
     onSuccess: () =>
@@ -107,8 +115,9 @@ export function OnboardingPage() {
       <div className="w-full max-w-lg">
         <h1 className="text-2xl font-semibold tracking-tight">Welcome to Findr</h1>
         <p className="mt-1 text-sm text-muted">
-          Three quick steps. Findr comes with demo data from a fictional company, Tamarind Labs, so
-          you can try it without connecting your own accounts.
+          {demoAvailable
+            ? 'Three quick steps. Findr comes with demo data from a fictional company, Tamarind Labs, so you can try it without connecting your own accounts.'
+            : 'Two quick steps: name your workspace, then connect the first app you want to search.'}
         </p>
 
         <Card className="mt-6 p-6">
@@ -133,49 +142,72 @@ export function OnboardingPage() {
               </form>
             </Step>
 
-            <Step
-              n={2}
-              title="Add the demo data"
-              done={step2Done}
-              active={step1Done && !step2Done}
-              icon={<Database className="size-4" />}
-            >
-              <p className="mb-3 text-sm text-muted">
-                82 emails, docs and Slack threads about projects, budgets, incidents and policies.
-              </p>
-              {addDemo.isError && (
-                <div className="mb-3">
-                  <ErrorNote>
-                    {addDemo.error instanceof ApiError
-                      ? addDemo.error.message
-                      : 'Could not add the demo data.'}
-                  </ErrorNote>
-                </div>
-              )}
-              <Button
-                variant="primary"
-                loading={addDemo.isPending}
-                onClick={() => addDemo.mutate()}
+            {integrations.isSuccess && !demoAvailable && (
+              <Step
+                n={2}
+                title="Connect your first app"
+                done={false}
+                active={step1Done}
+                icon={<Plug className="size-4" />}
               >
-                Add demo data
-              </Button>
-            </Step>
-
-            <Step
-              n={3}
-              title={synced ? 'Ready to search' : 'Indexing'}
-              done={synced}
-              active={step2Done && !synced}
-              icon={<MessageSquare className="size-4" />}
-            >
-              {syncing && (
-                <p className="flex items-center gap-2 text-sm text-muted" role="status">
-                  <Loader2 className="size-4 animate-spin" aria-hidden />
-                  Reading and indexing documents
-                  {demo?.documentCount ? ` (${demo.documentCount} so far)` : ''}…
+                <p className="mb-3 text-sm text-muted">
+                  GitHub, Google Drive, Gmail, Slack or Notion. Findr only reads, and you only ever
+                  see what you can see in the app itself.
                 </p>
-              )}
-            </Step>
+                <Button variant="primary" onClick={() => finish('/connections')}>
+                  Choose an app
+                </Button>
+              </Step>
+            )}
+
+            {demoAvailable && (
+              <>
+                <Step
+                  n={2}
+                  title="Add the demo data"
+                  done={step2Done}
+                  active={step1Done && !step2Done}
+                  icon={<Database className="size-4" />}
+                >
+                  <p className="mb-3 text-sm text-muted">
+                    82 emails, docs and Slack threads about projects, budgets, incidents and
+                    policies.
+                  </p>
+                  {addDemo.isError && (
+                    <div className="mb-3">
+                      <ErrorNote>
+                        {addDemo.error instanceof ApiError
+                          ? addDemo.error.message
+                          : 'Could not add the demo data.'}
+                      </ErrorNote>
+                    </div>
+                  )}
+                  <Button
+                    variant="primary"
+                    loading={addDemo.isPending}
+                    onClick={() => addDemo.mutate()}
+                  >
+                    Add demo data
+                  </Button>
+                </Step>
+
+                <Step
+                  n={3}
+                  title={synced ? 'Ready to search' : 'Indexing'}
+                  done={synced}
+                  active={step2Done && !synced}
+                  icon={<MessageSquare className="size-4" />}
+                >
+                  {syncing && (
+                    <p className="flex items-center gap-2 text-sm text-muted" role="status">
+                      <Loader2 className="size-4 animate-spin" aria-hidden />
+                      Reading and indexing documents
+                      {demo?.documentCount ? ` (${demo.documentCount} so far)` : ''}…
+                    </p>
+                  )}
+                </Step>
+              </>
+            )}
           </ol>
 
           {synced && (

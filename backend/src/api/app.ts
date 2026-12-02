@@ -20,7 +20,7 @@ import { startBackgroundJobs } from '../ingestion/background.js';
 import type { SyncScheduler } from '../ingestion/scheduler.js';
 import { createScheduler, createSyncDeps } from '../ingestion/setup.js';
 import type { SyncDeps } from '../ingestion/sync.js';
-import type { Config } from '../shared/config.js';
+import { demoDataEnabled, type Config } from '../shared/config.js';
 import { createEmailSender, type SendEmail } from '../shared/email.js';
 import { loggerOptions } from '../shared/logger.js';
 import { authPlugin } from './plugins/auth.js';
@@ -141,6 +141,7 @@ export async function buildApp({ config, db, ...overrides }: AppDeps): Promise<F
     prefix: '/v1/workspaces/:workspaceId/connections',
     db,
     scheduler,
+    demoEnabled: demoDataEnabled(config),
   });
   await app.register(searchRoutes, {
     prefix: '/v1/workspaces/:workspaceId/search',
