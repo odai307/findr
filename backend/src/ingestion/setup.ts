@@ -40,19 +40,24 @@ export function createSyncDeps(
     embedder?: Embedder;
     connectors?: ConnectorRegistry;
     fileExtractor?: FileExtractor;
+    /** Tests pass a fake fetch for provider APIs. */
+    fetchImpl?: typeof fetch;
   } = {},
 ): SyncDeps {
+  const fileExtractor =
+    overrides.fileExtractor ??
+    createFileExtractor(
+      createPythonParser({ ...(config.PARSER_PYTHON && { python: config.PARSER_PYTHON }) }),
+    );
   return {
     db,
     log,
     embedder: overrides.embedder ?? createEmbedder(config, log),
-    connectors: overrides.connectors ?? defaultConnectorRegistry(config),
+    connectors:
+      overrides.connectors ??
+      defaultConnectorRegistry(config, overrides.fetchImpl, { db, fileExtractor }),
     ...(config.CREDENTIALS_KEY && { credentialsKey: config.CREDENTIALS_KEY }),
-    fileExtractor:
-      overrides.fileExtractor ??
-      createFileExtractor(
-        createPythonParser({ ...(config.PARSER_PYTHON && { python: config.PARSER_PYTHON }) }),
-      ),
+    fileExtractor,
   };
 }
 

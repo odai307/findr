@@ -11,6 +11,7 @@ Design docs live in [architecture/](architecture/). Current status: **feature-co
 - **Hybrid search**: keyword search (exact names, codes like `INC-2041`) and meaning search (embeddings, so "days off" finds the vacation policy) run together and are merged with weighted Reciprocal Rank Fusion. Filters can be typed (`source:gmail type:email from:esi in:#sales after:2026-02-01`) or picked as chips.
 - **AI answers with citations**: ask a question, get an answer streamed word by word with `[1]` `[2]` markers that link to the sources. Follow-up questions keep the context (they're rewritten into standalone searches). If the sources don't say, it says it couldn't find it.
 - **Permissions everywhere**: every search and every answer is filtered by the user's access inside SQL, before ranking. A second lock sits in the database itself: search runs as a restricted Postgres role under row-level security policies that hide anything outside the workspace or the user's access, even if a query had a bug. Restricted demo documents never appear, in any mode.
+- **File uploads**: drop PDF, Word, PowerPoint, Excel, text or CSV files (up to 4 MB each) on the Connections page; they're read by the same parser as Drive files. Findr keeps the extracted text, not the file. Private to you unless you share the "Uploaded files" connection.
 - **Real connectors**: Drive (Docs, Sheets, Slides, PDFs and Office files, read by a small Python parser; Drive sharing becomes Findr permissions), Gmail (only ever visible to you), Slack (private channels only for their members; live updates over Socket Mode), Notion and GitHub. Syncs run every 10 minutes, retry politely when rate-limited, and ask you to reconnect if access is revoked. Credentials are stored encrypted (AES-256-GCM).
 - **Safe answers**: answers are rendered as text with a tiny Markdown subset: no images, and links only to cited sources, so an injected instruction in a document can't exfiltrate data.
 - **Accounts**: Google sign-in or email + password (argon2id, per-address lockout after repeated failures). Email confirmation and password-reset links are single-use, stored hashed, and expire. Deleting your account hands owned workspaces to the next admin or member.
@@ -165,58 +166,61 @@ Free-plan trade-offs: Render sleeps after 15 minutes without visitors (the sign-
 
 ## API
 
-| Method | Path                                                     | Notes                                                                |
-| ------ | -------------------------------------------------------- | -------------------------------------------------------------------- |
-| GET    | `/healthz`, `/readyz`                                    | Liveness; readiness also checks the database                         |
-| GET    | `/v1/auth/providers`                                     | Which sign-in methods are enabled                                    |
-| GET    | `/v1/auth/google`                                        | Starts Google sign-in (OIDC + PKCE)                                  |
-| POST   | `/v1/auth/dev-login`                                     | `{ email }`, development only                                        |
-| POST   | `/v1/auth/register`                                      | `{ email, name, password }`; signs in and emails a confirmation link |
-| POST   | `/v1/auth/login`                                         | `{ email, password }`                                                |
-| POST   | `/v1/auth/verify-email`                                  | `{ token }` from the emailed link                                    |
-| POST   | `/v1/auth/resend-verification`                           | Sends the confirmation link again                                    |
-| POST   | `/v1/auth/forgot-password`                               | `{ email }`; always 204                                              |
-| POST   | `/v1/auth/reset-password`                                | `{ token, password }`; signs out every device                        |
-| POST   | `/v1/auth/refresh`                                       | Rotates the refresh cookie, returns access token                     |
-| POST   | `/v1/auth/logout`                                        | Revokes the session                                                  |
-| GET    | `/v1/me`                                                 | Current user and workspaces                                          |
-| POST   | `/v1/workspaces`                                         | `{ name }`                                                           |
-| GET    | `/v1/workspaces/:id`                                     | Members only                                                         |
-| PATCH  | `/v1/workspaces/:id`                                     | `{ name }`, owners and admins only                                   |
-| GET    | `/v1/workspaces/:id/connections`                         | Connections with document counts and the last sync run               |
-| POST   | `/v1/workspaces/:id/connections/demo`                    | Connects the demo dataset and starts a full sync (when enabled)      |
-| GET    | `/v1/workspaces/:id/integrations`                        | Apps that can be connected, and what setup each still needs          |
-| POST   | `/v1/workspaces/:id/connections/:provider/authorize`     | Drive / Gmail: returns the Google consent URL                        |
-| POST   | `/v1/workspaces/:id/connections/:provider/token`         | Slack / Notion / GitHub: `{ token… }`, checked with the app, saved   |
-| GET    | `/v1/workspaces/:id/connections/:connectionId`           | One connection                                                       |
-| POST   | `/v1/workspaces/:id/connections/:connectionId/sync`      | `{ kind: "incremental" \| "full" }`                                  |
-| DELETE | `/v1/workspaces/:id/connections/:connectionId`           | Disconnect and delete all of its indexed data                        |
-| POST   | `/v1/workspaces/:id/search`                              | `{ query, filters?, mode?: hybrid\|keyword\|semantic, limit? }`      |
-| POST   | `/v1/workspaces/:id/ask`                                 | `{ question, conversationId? }` → SSE: meta, token, citations, done  |
-| GET    | `/v1/workspaces/:id/conversations`                       | The user's conversations                                             |
-| GET    | `/v1/workspaces/:id/conversations/:conversationId`       | One conversation with its messages                                   |
-| DELETE | `/v1/workspaces/:id/conversations/:conversationId`       | Delete a conversation                                                |
-| POST   | `/v1/messages/:messageId/feedback`                       | `{ rating: 1 \| -1, comment? }`                                      |
-| GET    | `/v1/workspaces/:id/members`                             | Members and roles                                                    |
-| PATCH  | `/v1/workspaces/:id/members/:userId`                     | `{ role }` (owners/admins; admins can't touch owners)                |
-| DELETE | `/v1/workspaces/:id/members/:userId`                     | Remove a member, or leave (yourself)                                 |
-| GET    | `/v1/workspaces/:id/invites`                             | Pending invites (owners/admins)                                      |
-| POST   | `/v1/workspaces/:id/invites`                             | `{ email, role }` → one-time invite link                             |
-| DELETE | `/v1/workspaces/:id/invites/:inviteId`                   | Revoke an invite                                                     |
-| GET    | `/v1/invites/:token`                                     | Invite preview (workspace, role, inviter)                            |
-| POST   | `/v1/invites/:token/accept`                              | Join (signed-in user's email must match)                             |
-| DELETE | `/v1/workspaces/:id`                                     | Delete a workspace (owners; not your last one)                       |
-| PATCH  | `/v1/workspaces/:id/connections/:connectionId`           | `{ paused?, visibility? }`                                           |
-| GET    | `/v1/workspaces/:id/connections/:connectionId/sync-runs` | Sync history                                                         |
-| GET    | `/v1/workspaces/:id/api-keys`                            | API keys (owners/admins)                                             |
-| POST   | `/v1/workspaces/:id/api-keys`                            | `{ name, scopes }` → full key, shown once                            |
-| DELETE | `/v1/workspaces/:id/api-keys/:keyId`                     | Revoke a key                                                         |
-| GET    | `/v1/workspaces/:id/usage?days=30`                       | Daily searches, questions, tokens; per-model totals (owners/admins)  |
-| GET    | `/v1/workspaces/:id/sync-runs?failed=true`               | Recent sync runs across connections (owners/admins)                  |
-| GET    | `/v1/workspaces/:id/audit-log?before=&action=`           | Audit log, newest first (owners/admins)                              |
-| PATCH  | `/v1/me`                                                 | `{ name }`                                                           |
-| POST   | `/v1/auth/logout-all`                                    | Sign out of every device                                             |
-| POST   | `/v1/me/password`                                        | `{ currentPassword?, newPassword }`                                  |
-| DELETE | `/v1/me`                                                 | `{ confirmEmail }`; deletes the account                              |
+| Method | Path                                                     | Notes                                                                  |
+| ------ | -------------------------------------------------------- | ---------------------------------------------------------------------- |
+| GET    | `/healthz`, `/readyz`                                    | Liveness; readiness also checks the database                           |
+| GET    | `/v1/auth/providers`                                     | Which sign-in methods are enabled                                      |
+| GET    | `/v1/auth/google`                                        | Starts Google sign-in (OIDC + PKCE)                                    |
+| POST   | `/v1/auth/dev-login`                                     | `{ email }`, development only                                          |
+| POST   | `/v1/auth/register`                                      | `{ email, name, password }`; signs in and emails a confirmation link   |
+| POST   | `/v1/auth/login`                                         | `{ email, password }`                                                  |
+| POST   | `/v1/auth/verify-email`                                  | `{ token }` from the emailed link                                      |
+| POST   | `/v1/auth/resend-verification`                           | Sends the confirmation link again                                      |
+| POST   | `/v1/auth/forgot-password`                               | `{ email }`; always 204                                                |
+| POST   | `/v1/auth/reset-password`                                | `{ token, password }`; signs out every device                          |
+| POST   | `/v1/auth/refresh`                                       | Rotates the refresh cookie, returns access token                       |
+| POST   | `/v1/auth/logout`                                        | Revokes the session                                                    |
+| GET    | `/v1/me`                                                 | Current user and workspaces                                            |
+| POST   | `/v1/workspaces`                                         | `{ name }`                                                             |
+| GET    | `/v1/workspaces/:id`                                     | Members only                                                           |
+| PATCH  | `/v1/workspaces/:id`                                     | `{ name }`, owners and admins only                                     |
+| GET    | `/v1/workspaces/:id/connections`                         | Connections with document counts and the last sync run                 |
+| POST   | `/v1/workspaces/:id/connections/demo`                    | Connects the demo dataset and starts a full sync (when enabled)        |
+| GET    | `/v1/workspaces/:id/integrations`                        | Apps that can be connected, and what setup each still needs            |
+| POST   | `/v1/workspaces/:id/uploads`                             | Raw file body, `X-Filename` header; read and indexed in the background |
+| GET    | `/v1/workspaces/:id/uploads`                             | Your uploaded files and their status                                   |
+| DELETE | `/v1/workspaces/:id/uploads/:uploadId`                   | Delete an upload (removed from search right away)                      |
+| POST   | `/v1/workspaces/:id/connections/:provider/authorize`     | Drive / Gmail: returns the Google consent URL                          |
+| POST   | `/v1/workspaces/:id/connections/:provider/token`         | Slack / Notion / GitHub: `{ token… }`, checked with the app, saved     |
+| GET    | `/v1/workspaces/:id/connections/:connectionId`           | One connection                                                         |
+| POST   | `/v1/workspaces/:id/connections/:connectionId/sync`      | `{ kind: "incremental" \| "full" }`                                    |
+| DELETE | `/v1/workspaces/:id/connections/:connectionId`           | Disconnect and delete all of its indexed data                          |
+| POST   | `/v1/workspaces/:id/search`                              | `{ query, filters?, mode?: hybrid\|keyword\|semantic, limit? }`        |
+| POST   | `/v1/workspaces/:id/ask`                                 | `{ question, conversationId? }` → SSE: meta, token, citations, done    |
+| GET    | `/v1/workspaces/:id/conversations`                       | The user's conversations                                               |
+| GET    | `/v1/workspaces/:id/conversations/:conversationId`       | One conversation with its messages                                     |
+| DELETE | `/v1/workspaces/:id/conversations/:conversationId`       | Delete a conversation                                                  |
+| POST   | `/v1/messages/:messageId/feedback`                       | `{ rating: 1 \| -1, comment? }`                                        |
+| GET    | `/v1/workspaces/:id/members`                             | Members and roles                                                      |
+| PATCH  | `/v1/workspaces/:id/members/:userId`                     | `{ role }` (owners/admins; admins can't touch owners)                  |
+| DELETE | `/v1/workspaces/:id/members/:userId`                     | Remove a member, or leave (yourself)                                   |
+| GET    | `/v1/workspaces/:id/invites`                             | Pending invites (owners/admins)                                        |
+| POST   | `/v1/workspaces/:id/invites`                             | `{ email, role }` → one-time invite link                               |
+| DELETE | `/v1/workspaces/:id/invites/:inviteId`                   | Revoke an invite                                                       |
+| GET    | `/v1/invites/:token`                                     | Invite preview (workspace, role, inviter)                              |
+| POST   | `/v1/invites/:token/accept`                              | Join (signed-in user's email must match)                               |
+| DELETE | `/v1/workspaces/:id`                                     | Delete a workspace (owners; not your last one)                         |
+| PATCH  | `/v1/workspaces/:id/connections/:connectionId`           | `{ paused?, visibility? }`                                             |
+| GET    | `/v1/workspaces/:id/connections/:connectionId/sync-runs` | Sync history                                                           |
+| GET    | `/v1/workspaces/:id/api-keys`                            | API keys (owners/admins)                                               |
+| POST   | `/v1/workspaces/:id/api-keys`                            | `{ name, scopes }` → full key, shown once                              |
+| DELETE | `/v1/workspaces/:id/api-keys/:keyId`                     | Revoke a key                                                           |
+| GET    | `/v1/workspaces/:id/usage?days=30`                       | Daily searches, questions, tokens; per-model totals (owners/admins)    |
+| GET    | `/v1/workspaces/:id/sync-runs?failed=true`               | Recent sync runs across connections (owners/admins)                    |
+| GET    | `/v1/workspaces/:id/audit-log?before=&action=`           | Audit log, newest first (owners/admins)                                |
+| PATCH  | `/v1/me`                                                 | `{ name }`                                                             |
+| POST   | `/v1/auth/logout-all`                                    | Sign out of every device                                               |
+| POST   | `/v1/me/password`                                        | `{ currentPassword?, newPassword }`                                    |
+| DELETE | `/v1/me`                                                 | `{ confirmEmail }`; deletes the account                                |
 
 Search and ask also accept `X-API-Key: fdr_…` instead of a signed-in session.

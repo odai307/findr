@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Database,
+  FolderOpen,
   History,
   KeyRound,
   Loader2,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { UploadDialog } from '../components/UploadDialog';
 import {
   IntegrationCard,
   providerIcon,
@@ -175,7 +177,8 @@ export function ConnectionsPage() {
     queryFn: () => api<{ data: Integration[] }>(`/v1/workspaces/${workspace.id}/integrations`),
   });
   const [tokenFor, setTokenFor] = useState<Integration | null>(null);
-  const connect = useConnect(setTokenFor);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const connect = useConnect(setTokenFor, () => setUploadOpen(true));
 
   // Coming back from an OAuth consent screen: ?connected=gdrive or ?error=…
   const [params, setParams] = useSearchParams();
@@ -319,6 +322,15 @@ export function ConnectionsPage() {
                     </Button>
                   </>
                 )}
+                {c.provider === 'upload' && c.isOwner && (
+                  <Button
+                    size="sm"
+                    icon={<FolderOpen className="size-3.5" />}
+                    onClick={() => setUploadOpen(true)}
+                  >
+                    Manage files
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="ghost"
@@ -371,6 +383,7 @@ export function ConnectionsPage() {
       <p className="mt-4 text-xs text-muted">Signed in as {me.user.email}.</p>
 
       <SyncHistory connection={history} onClose={() => setHistory(null)} />
+      <UploadDialog open={uploadOpen} onClose={() => setUploadOpen(false)} />
       <TokenDialog
         integration={tokenFor}
         onClose={() => setTokenFor(null)}

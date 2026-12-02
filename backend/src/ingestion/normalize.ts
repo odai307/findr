@@ -3,6 +3,7 @@ import { sha256 } from '../shared/crypto.js';
 
 const providerLabels: Record<string, string> = {
   demo: 'Demo',
+  upload: 'Uploads',
   gmail: 'Gmail',
   gdrive: 'Drive',
   slack: 'Slack',

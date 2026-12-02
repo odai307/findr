@@ -14,7 +14,6 @@ import { createAccessTokenService } from '../auth/access-tokens.js';
 import { createGoogleAuth } from '../auth/google.js';
 import { createRefreshTokenService } from '../auth/refresh-tokens.js';
 import type { Db } from '../db/client.js';
-import { defaultConnectorRegistry } from '../connectors/registry.js';
 import { createSlackLive } from '../connectors/slack/socket.js';
 import { startBackgroundJobs } from '../ingestion/background.js';
 import type { SyncScheduler } from '../ingestion/scheduler.js';
@@ -31,6 +30,7 @@ import { apiKeyRoutes } from './routes/api-keys.js';
 import { authRoutes } from './routes/auth.js';
 import { connectRoutes, oauthCallbackRoutes } from './routes/connect.js';
 import { connectionRoutes } from './routes/connections.js';
+import { uploadRoutes } from './routes/uploads.js';
 import { healthRoutes } from './routes/health.js';
 import { meRoutes } from './routes/me.js';
 import { searchRoutes } from './routes/search.js';
@@ -91,7 +91,7 @@ export async function buildApp({ config, db, ...overrides }: AppDeps): Promise<F
     overrides.sync ??
     createSyncDeps(config, db, app.log, {
       ...(overrides.fetchImpl && {
-        connectors: defaultConnectorRegistry(config, overrides.fetchImpl),
+        fetchImpl: overrides.fetchImpl,
       }),
     });
   const scheduler = overrides.scheduler ?? createScheduler(config, sync, app.log);
@@ -142,6 +142,11 @@ export async function buildApp({ config, db, ...overrides }: AppDeps): Promise<F
     db,
     scheduler,
     demoEnabled: demoDataEnabled(config),
+  });
+  await app.register(uploadRoutes, {
+    prefix: '/v1/workspaces/:workspaceId/uploads',
+    db,
+    scheduler,
   });
   await app.register(searchRoutes, {
     prefix: '/v1/workspaces/:workspaceId/search',

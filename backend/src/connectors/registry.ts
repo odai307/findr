@@ -5,6 +5,9 @@ import { createGmailConnector } from './gmail/index.js';
 import { createGitHubConnector } from './github/index.js';
 import { createNotionConnector } from './notion/index.js';
 import { createSlackConnector } from './slack/index.js';
+import type { Db } from '../db/client.js';
+import type { FileExtractor } from '../ingestion/files.js';
+import { createUploadConnector } from './upload/index.js';
 import type { Connector } from './types.js';
 
 export type ConnectorRegistry = (provider: string) => Connector;
@@ -13,6 +16,8 @@ export type ConnectorRegistry = (provider: string) => Connector;
 export function defaultConnectorRegistry(
   config?: Config,
   fetchImpl?: typeof fetch,
+  /** Uploaded files need the database (where uploads wait) and the file reader. */
+  local?: { db: Db; fileExtractor?: FileExtractor },
 ): ConnectorRegistry {
   const demo = createDemoConnector();
   const google = {
@@ -27,6 +32,13 @@ export function defaultConnectorRegistry(
     slack: () => createSlackConnector({ ...(fetchImpl && { fetchImpl }) }),
     notion: () => createNotionConnector({ ...(fetchImpl && { fetchImpl }) }),
     github: () => createGitHubConnector({ ...(fetchImpl && { fetchImpl }) }),
+    ...(local && {
+      upload: () =>
+        createUploadConnector({
+          db: local.db,
+          ...(local.fileExtractor && { extract: local.fileExtractor }),
+        }),
+    }),
   };
   return (provider) => {
     const make = connectors[provider];

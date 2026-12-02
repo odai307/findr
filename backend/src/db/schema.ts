@@ -527,3 +527,33 @@ export const emailTokens = pgTable(
   },
   (t) => [uniqueIndex('email_tokens_hash_key').on(t.tokenHash)],
 );
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
+
+/**
+ * Files people upload. `content` (the file) is kept only until the upload connector has read it;
+ * `text` (what was read) is kept so the file can be re-indexed without the original.
+ */
+export const uploads = pgTable(
+  'uploads',
+  {
+    id: id(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    connectionId: uuid('connection_id')
+      .notNull()
+      .references(() => connections.id, { onDelete: 'cascade' }),
+    uploadedBy: uuid('uploaded_by').references(() => users.id, { onDelete: 'set null' }),
+    filename: text('filename').notNull(),
+    mimeType: text('mime_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    content: bytea('content'),
+    text: text('text'),
+    /** Why the file couldn't be read (it stays findable by name). */
+    error: text('error'),
+    indexedAt: timestamp('indexed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('uploads_connection_idx').on(t.connectionId, t.createdAt)],
+);

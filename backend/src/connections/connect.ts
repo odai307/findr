@@ -16,7 +16,7 @@ import { getWorkspaceForUser } from '../workspaces/service.js';
  * Either way the credentials are stored encrypted, and a first full sync starts.
  */
 
-export type ProviderId = 'demo' | 'gdrive' | 'gmail' | 'slack' | 'notion' | 'github';
+export type ProviderId = 'demo' | 'upload' | 'gdrive' | 'gmail' | 'slack' | 'notion' | 'github';
 
 export interface NewConnection {
   workspaceId: string;

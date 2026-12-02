@@ -166,7 +166,7 @@ export interface Integration {
   provider: string;
   name: string;
   description: string;
-  method: 'demo' | 'oauth' | 'token';
+  method: 'demo' | 'upload' | 'oauth' | 'token';
   /** Why it can't be connected yet (server setup missing), or null when it's ready. */
   setupNeeded: string | null;
   docsUrl: string | null;
@@ -346,10 +346,36 @@ export interface AuditEntry {
   actorEmail: string | null;
 }
 
+export interface Upload {
+  id: string;
+  filename: string;
+  sizeBytes: number;
+  status: 'processing' | 'ready' | 'unreadable';
+  error: string | null;
+  createdAt: string;
+}
+
+/** Largest file the server accepts (it must match the backend's MAX_UPLOAD_BYTES). */
+export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+
+/** Sends one file as the raw request body; its name goes in a header. */
+export async function uploadFile(workspaceId: string, file: File): Promise<Upload> {
+  const res = await authorizedFetch(`/v1/workspaces/${workspaceId}/uploads`, {
+    method: 'POST',
+    body: file,
+    headers: {
+      'Content-Type': 'application/octet-stream',
+      'X-Filename': encodeURIComponent(file.name),
+    },
+  });
+  return (await res.json()) as Upload;
+}
+
 export const isAdmin = (role: Role) => role === 'owner' || role === 'admin';
 
 export const providerLabel: Record<string, string> = {
   demo: 'Demo',
+  upload: 'Uploads',
   gmail: 'Gmail',
   gdrive: 'Google Drive',
   slack: 'Slack',

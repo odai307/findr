@@ -29,7 +29,7 @@ export interface Integration {
   provider: ProviderId;
   name: string;
   description: string;
-  method: 'demo' | 'oauth' | 'token';
+  method: 'demo' | 'upload' | 'oauth' | 'token';
   /** Default for new connections: personal (only you see the connection card) or shared. */
   visibility: 'personal' | 'workspace';
   /** Google OAuth scopes the connection needs. */
@@ -59,6 +59,15 @@ export const integrations: Integration[] = [
     description: 'A fictional company, Tamarind Labs: 82 emails, docs and Slack threads.',
     method: 'demo',
     visibility: 'workspace',
+    setupNeeded: () => null,
+  },
+  {
+    provider: 'upload',
+    name: 'Upload files',
+    description:
+      'PDF, Word, PowerPoint, Excel, text and CSV files from your computer. Visible to you, or to everyone if you share them.',
+    method: 'upload',
+    visibility: 'personal',
     setupNeeded: () => null,
   },
   {

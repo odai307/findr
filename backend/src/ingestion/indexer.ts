@@ -32,7 +32,7 @@ function documentValues(target: IndexTarget, src: SourceDocument) {
     externalId: src.externalId,
     type: src.type,
     title: src.title,
-    url: src.url,
+    url: src.url || null,
     authorName: src.author?.name ?? null,
     authorEmail: src.author?.email?.toLowerCase() ?? null,
     container: src.container ?? null,

@@ -48,7 +48,7 @@ export const connectRoutes: FastifyPluginAsync<Options> = async (fastify, opts) 
                 provider: z.string(),
                 name: z.string(),
                 description: z.string(),
-                method: z.enum(['demo', 'oauth', 'token']),
+                method: z.enum(['demo', 'upload', 'oauth', 'token']),
                 setupNeeded: z.string().nullable(),
                 docsUrl: z.string().nullable(),
                 fields: z.array(

@@ -7,6 +7,7 @@ import {
   Mail,
   MessageSquare,
   NotebookPen,
+  Upload,
   Wrench,
 } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -22,6 +23,7 @@ import { useToast } from '../ui/Toast';
 
 export const providerIcon: Record<string, ReactNode> = {
   demo: <Database className="size-5" />,
+  upload: <Upload className="size-5" />,
   gdrive: <FileText className="size-5" />,
   gmail: <Mail className="size-5" />,
   slack: <MessageSquare className="size-5" />,
@@ -33,7 +35,7 @@ export const providerIcon: Record<string, ReactNode> = {
  * Starts connecting an app: OAuth apps send the browser to the provider's consent screen (it
  * comes back to /connections?connected=… or ?error=…); token apps open a form.
  */
-export function useConnect(onTokenForm: (i: Integration) => void) {
+export function useConnect(onTokenForm: (i: Integration) => void, onUpload?: () => void) {
   const { workspace } = useWorkspace();
   const toast = useToast();
   const authorize = useMutation({
@@ -51,6 +53,7 @@ export function useConnect(onTokenForm: (i: Integration) => void) {
     start(i: Integration) {
       if (i.method === 'oauth') authorize.mutate(i.provider);
       else if (i.method === 'token') onTokenForm(i);
+      else if (i.method === 'upload') onUpload?.();
     },
   };
 }
@@ -193,11 +196,15 @@ export function IntegrationCard({
           disabled={i.method === 'demo' && connected}
           onClick={i.method === 'demo' ? onDemo : onConnect}
         >
-          {i.method === 'demo' && connected
-            ? 'Connected'
-            : connected
-              ? 'Connect another account'
-              : 'Connect'}
+          {i.method === 'upload'
+            ? connected
+              ? 'Upload more files'
+              : 'Upload files'
+            : i.method === 'demo' && connected
+              ? 'Connected'
+              : connected
+                ? 'Connect another account'
+                : 'Connect'}
         </Button>
       ) : (
         <Button

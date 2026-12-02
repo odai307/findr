@@ -13,6 +13,7 @@ export const SOURCE_LIMITS = { maxChunks: 10, maxTokens: 6000, maxChunksPerDoc: 
 
 const providerLabels: Record<string, string> = {
   demo: 'Demo',
+  upload: 'Uploads',
   gmail: 'Gmail',
   gdrive: 'Drive',
   slack: 'Slack',

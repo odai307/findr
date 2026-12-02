@@ -46,23 +46,36 @@ export function createQueueScheduler(redisUrl: string): SyncScheduler {
 
 /**
  * Local development without Redis: run the sync in the background of the API process.
- * Duplicate requests for a connection that is already syncing are ignored.
+ * A request for a connection that is already syncing runs once more right after (a full sync
+ * wins over an incremental one), so e.g. a file uploaded mid-sync isn't left waiting.
  */
 export function createInProcessScheduler(deps: SyncDeps, log: Logger): SyncScheduler {
   const running = new Map<string, Promise<void>>();
+  const again = new Map<string, SyncKind>();
   const controller = new AbortController();
+
+  function start(connectionId: string, kind: SyncKind) {
+    const job = runSync(deps, connectionId, kind, controller.signal)
+      .then(() => undefined)
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) log.error({ err, connectionId }, 'In-process sync failed');
+      })
+      .finally(() => {
+        running.delete(connectionId);
+        const next = again.get(connectionId);
+        again.delete(connectionId);
+        if (next && !controller.signal.aborted) start(connectionId, next);
+      });
+    running.set(connectionId, job);
+  }
 
   return {
     async enqueue(connectionId, kind) {
-      if (running.has(connectionId)) return;
-      const job = runSync(deps, connectionId, kind, controller.signal)
-        .then(() => undefined)
-        .catch((err: unknown) => {
-          if (!controller.signal.aborted)
-            log.error({ err, connectionId }, 'In-process sync failed');
-        })
-        .finally(() => running.delete(connectionId));
-      running.set(connectionId, job);
+      if (running.has(connectionId)) {
+        if (again.get(connectionId) !== 'full') again.set(connectionId, kind);
+        return;
+      }
+      start(connectionId, kind);
     },
     async close() {
       controller.abort(new Error('Shutting down'));

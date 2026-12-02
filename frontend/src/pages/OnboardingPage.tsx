@@ -151,8 +151,9 @@ export function OnboardingPage() {
                 icon={<Plug className="size-4" />}
               >
                 <p className="mb-3 text-sm text-muted">
-                  GitHub, Google Drive, Gmail, Slack or Notion. Findr only reads, and you only ever
-                  see what you can see in the app itself.
+                  Upload files from your computer, or connect GitHub, Google Drive, Gmail, Slack or
+                  Notion. Findr only reads, and you only ever see what you can see in the app
+                  itself.
                 </p>
                 <Button variant="primary" onClick={() => finish('/connections')}>
                   Choose an app
