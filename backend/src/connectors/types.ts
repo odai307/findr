@@ -112,6 +112,17 @@ export class ConnectorAuthError extends Error {
   }
 }
 
+/**
+ * Something must be set up on the provider's side first (e.g. a Google API switched off in the
+ * Cloud project). The sync stops with this message for the user; credentials are still fine.
+ */
+export class ConnectorSetupError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConnectorSetupError';
+  }
+}
+
 /** A provider rate limit; the sync fails gracefully and the next scheduled run continues. */
 export class ConnectorRateLimitError extends Error {
   constructor(

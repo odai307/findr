@@ -5,6 +5,7 @@ import { principalsFor } from '../src/auth/principals.js';
 import { createConnectorHttp } from '../src/connectors/http.js';
 import {
   ConnectorAuthError,
+  ConnectorSetupError,
   type Connector,
   type SourceDocument,
 } from '../src/connectors/types.js';
@@ -89,6 +90,44 @@ describe('connector HTTP client', () => {
       onUnauthorized: async () => true,
     });
     await expect(http.json('https://api.example.com/x')).rejects.toBeInstanceOf(ConnectorAuthError);
+  });
+
+  it('tells a switched-off Google API apart from revoked access', async () => {
+    const disabled = {
+      error: {
+        code: 403,
+        message: 'Gmail API has not been used in project 123 before or it is disabled.',
+        errors: [{ reason: 'accessNotConfigured' }],
+        details: [
+          {
+            reason: 'SERVICE_DISABLED',
+            metadata: {
+              serviceTitle: 'Gmail API',
+              activationUrl:
+                'https://console.developers.google.com/apis/api/gmail.googleapis.com/overview?project=123',
+            },
+          },
+        ],
+      },
+    };
+    const { fetchImpl } = fake([
+      () => Response.json(disabled, { status: 403 }),
+      () =>
+        Response.json(
+          { error: { code: 403, message: 'Request had insufficient authentication scopes.' } },
+          { status: 403 },
+        ),
+    ]);
+    const http = createConnectorHttp({ allowedHosts: ['gmail.googleapis.com'], fetchImpl });
+    const setup = await http.json('https://gmail.googleapis.com/x').catch((e: unknown) => e);
+    expect(setup).toBeInstanceOf(ConnectorSetupError);
+    expect((setup as Error).message).toMatch(
+      /Gmail API is turned off.*gmail\.googleapis\.com\/overview/,
+    );
+
+    const scopes = await http.json('https://gmail.googleapis.com/x').catch((e: unknown) => e);
+    expect(scopes).toBeInstanceOf(ConnectorAuthError);
+    expect((scopes as Error).message).toMatch(/insufficient authentication scopes/);
   });
 });
 
@@ -204,6 +243,24 @@ describe('sync engine with real-connector features', () => {
     expect((await runSync(deps(connector), fx.connectionId, 'full')).status).toBe(
       'skipped_inactive',
     );
+  });
+
+  it('shows a setup problem as an error with its message, not as revoked access', async () => {
+    const connector = single([], {
+      async getIncrementalCursor() {
+        throw new ConnectorSetupError('Gmail API is turned off in your Google Cloud project.');
+      },
+    });
+    expect((await runSync(deps(connector), fx.connectionId, 'full')).status).toBe('setup_needed');
+    const [row] = await fx.database.db
+      .select()
+      .from(connections)
+      .where(eq(connections.id, fx.connectionId));
+    expect(row).toMatchObject({
+      status: 'error',
+      errorCode: 'SETUP_NEEDED',
+      errorMessage: 'Gmail API is turned off in your Google Cloud project.',
+    });
   });
 
   it('converts files, skips unchanged revisions, and keeps unreadable files findable by title', async () => {

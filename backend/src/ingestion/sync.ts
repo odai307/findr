@@ -4,6 +4,7 @@ import type { ConnectorRegistry } from '../connectors/registry.js';
 import {
   ConnectorAuthError,
   ConnectorRateLimitError,
+  ConnectorSetupError,
   type SyncBatch,
   type SyncContext,
 } from '../connectors/types.js';
@@ -45,7 +46,13 @@ export interface SyncDeps {
 }
 
 export interface SyncOutcome {
-  status: 'succeeded' | 'skipped_locked' | 'skipped_inactive' | 'revoked' | 'rate_limited';
+  status:
+    | 'succeeded'
+    | 'skipped_locked'
+    | 'skipped_inactive'
+    | 'revoked'
+    | 'rate_limited'
+    | 'setup_needed';
   runId?: string;
   kind?: SyncKind;
 }
@@ -267,6 +274,24 @@ export async function runSync(
         .set({ ...totals, status: 'failed', finishedAt: new Date(), error: message })
         .where(eq(syncRuns.id, runId));
       return { status: revoked ? 'revoked' : 'rate_limited', runId, kind };
+    }
+    if (err instanceof ConnectorSetupError) {
+      runLog.warn({ err: message }, 'Connection needs setup at the provider');
+      await db
+        .update(connections)
+        .set({
+          status: 'error',
+          lockExpiresAt: null,
+          errorCode: 'SETUP_NEEDED',
+          errorMessage: message,
+          syncState: state,
+        })
+        .where(eq(connections.id, connectionId));
+      await db
+        .update(syncRuns)
+        .set({ ...totals, status: 'failed', finishedAt: new Date(), error: message })
+        .where(eq(syncRuns.id, runId));
+      return { status: 'setup_needed', runId, kind };
     }
     runLog.error({ err }, 'Sync failed');
     await db

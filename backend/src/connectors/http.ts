@@ -1,11 +1,43 @@
-import { ConnectorAuthError, ConnectorRateLimitError } from './types.js';
+import { ConnectorAuthError, ConnectorRateLimitError, ConnectorSetupError } from './types.js';
 
 /**
  * HTTP for connectors (design §7.2–7.3):
  * - Only hosts on the connector's allow-list can be called (no server-side request forgery).
  * - 429 / 5xx are retried with backoff, honoring Retry-After.
- * - 401 (and 403 that isn't a rate limit) means the access was revoked → ConnectorAuthError.
+ * - 401 (and 403 that isn't a rate limit) means the access was revoked → ConnectorAuthError,
+ *   except a Google API that is switched off in the Cloud project, which is a setup problem
+ *   (ConnectorSetupError) with a message that says what to turn on.
  */
+
+/** Google's JSON error body, when there is one: its message and reasons. */
+function googleError(text: string) {
+  try {
+    const e = (JSON.parse(text) as { error?: unknown }).error as
+      | {
+          message?: string;
+          errors?: { reason?: string }[];
+          details?: {
+            reason?: string;
+            metadata?: { activationUrl?: string; serviceTitle?: string };
+          }[];
+        }
+      | undefined;
+    if (!e || typeof e !== 'object') return null;
+    const reasons = [
+      ...(e.errors ?? []).map((x) => x.reason),
+      ...(e.details ?? []).map((x) => x.reason),
+    ].filter((r): r is string => Boolean(r));
+    const meta = (e.details ?? []).find((d) => d.metadata?.activationUrl)?.metadata;
+    return {
+      message: e.message ?? '',
+      reasons,
+      activationUrl: meta?.activationUrl,
+      service: meta?.serviceTitle,
+    };
+  } catch {
+    return null;
+  }
+}
 
 export interface HttpOptions {
   method?: 'GET' | 'POST';
@@ -89,8 +121,24 @@ export function createConnectorHttp(opts: {
         refreshed = true;
         if (await opts.onUnauthorized()) continue;
       }
-      if (res.status === 401 || res.status === 403) {
-        throw new ConnectorAuthError(`${host} rejected the credentials (HTTP ${res.status})`);
+      if (res.status === 403) {
+        const g = googleError(text);
+        if (
+          g &&
+          (g.reasons.some((r) => r === 'SERVICE_DISABLED' || r === 'accessNotConfigured') ||
+            /has not been used in project|is disabled/i.test(g.message))
+        ) {
+          throw new ConnectorSetupError(
+            `${g.service ?? 'This Google API'} is turned off in your Google Cloud project. ` +
+              `Enable it${g.activationUrl ? ` at ${g.activationUrl}` : ' in Google Cloud Console → APIs & Services → Library'}, ` +
+              'wait a minute, then click Sync now.',
+          );
+        }
+        const why = g?.message ? `: ${g.message.slice(0, 200)}` : '';
+        throw new ConnectorAuthError(`${host} refused access (HTTP 403)${why}`);
+      }
+      if (res.status === 401) {
+        throw new ConnectorAuthError(`${host} rejected the credentials (HTTP 401)`);
       }
       throw new Error(`${host} request failed: HTTP ${res.status} ${text.slice(0, 200)}`);
     }
