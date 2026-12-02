@@ -21,20 +21,20 @@ Design docs live in [architecture/](architecture/). Current status: **feature-co
 
 ## Pages
 
-| Page                 | What's there                                                                                                                                                                                                 |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Sign in              | Google, email + password (sign in or create an account), or dev sign-in; returns you to where you were going                                                                                                 |
-| Email links          | Forgot password, choose a new password, confirm your email                                                                                                                                                   |
-| Welcome              | First run: name the workspace, then connect your first app (locally: add the demo data, watch it index, ask a first question)                                                                                |
-| Search               | One box for asking and searching; streamed answer with citation cards; filter chips; highlighted results                                                                                                     |
-| Ask                  | Conversations with follow-ups; history sidebar; thumbs up/down                                                                                                                                               |
-| Connections          | Connect Drive / Gmail (Google consent screen) or Slack / Notion / GitHub (paste a token); status and counts, sync / full resync / pause / share / disconnect, sync history, reconnect when access is revoked |
-| Settings → Workspace | Rename; leave; delete (owners)                                                                                                                                                                               |
-| Settings → Members   | Members and roles; invite by link; pending invites                                                                                                                                                           |
-| Settings → API keys  | Create (shown once), scopes, last used, revoke; curl example (admins)                                                                                                                                        |
-| Settings → Usage     | Totals and daily charts; tokens per model; answer quality (admins)                                                                                                                                           |
-| Admin                | Sync runs (failed highlighted) and the audit log (admins)                                                                                                                                                    |
-| Account              | Name, email confirmation, password, theme, sign out of all devices, delete account                                                                                                                           |
+| Page                 | What's there                                                                                                                                                                                                                                                         |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign in              | Google, email + password (sign in or create an account), or dev sign-in; returns you to where you were going                                                                                                                                                         |
+| Email links          | Forgot password, choose a new password, confirm your email                                                                                                                                                                                                           |
+| Welcome              | First run: name the workspace, then connect your first app (locally: add the demo data, watch it index, ask a first question)                                                                                                                                        |
+| Search               | One box for asking and searching; streamed answer with citation cards; filter chips; highlighted results                                                                                                                                                             |
+| Ask                  | Conversations with follow-ups; history sidebar; thumbs up/down                                                                                                                                                                                                       |
+| Connections          | Upload files (drag and drop) or connect Drive / Gmail (Google consent screen) and Slack / Notion / GitHub (paste a token); status and counts, sync / full resync / pause / share / disconnect, sync history, manage uploaded files, reconnect when access is revoked |
+| Settings → Workspace | Rename; leave; delete (owners)                                                                                                                                                                                                                                       |
+| Settings → Members   | Members and roles; invite by link; pending invites                                                                                                                                                                                                                   |
+| Settings → API keys  | Create (shown once), scopes, last used, revoke; curl example (admins)                                                                                                                                                                                                |
+| Settings → Usage     | Totals and daily charts; tokens per model; answer quality (admins)                                                                                                                                                                                                   |
+| Admin                | Sync runs (failed highlighted) and the audit log (admins)                                                                                                                                                                                                            |
+| Account              | Name, email confirmation, password, theme, sign out of all devices, delete account                                                                                                                                                                                   |
 
 The UI has a sidebar on desktop and a slide-over menu on phones, light and dark themes, keyboard shortcuts (<kbd>Ctrl</kbd>+<kbd>K</kbd> to search) and confirm dialogs for destructive actions.
 
@@ -59,7 +59,7 @@ backend/     Fastify API + background worker (TypeScript)
   src/api/         routes, plugins, server entry point
   src/auth/        access tokens, refresh-token rotation, Google sign-in, principals
   src/db/          Drizzle schema + database client (PGlite or Postgres)
-  src/connectors/  connector interface, demo data ("Tamarind Labs"), gdrive, gmail, slack, notion, github
+  src/connectors/  connector interface, demo data ("Tamarind Labs"), upload, gdrive, gmail, slack, notion, github
   src/ingestion/   normalize, chunk, embed, index, sync engine, job scheduler
   src/search/      query parser, hybrid SQL, ranking
   src/ai/          chat model client, prompt, citations, answer pipeline
@@ -113,7 +113,9 @@ Free-tier notes: requests are rate-limited client-side; a search waits at most 4
 
 ## Connecting real apps
 
-Each app needs a one-time setup. `CREDENTIALS_KEY` must be set (printed by `gen:keys`); it encrypts every stored token. Each card on the Connections page says what's missing.
+**Uploading files** needs no setup: use the **Upload files** card on the Connections page.
+
+Each app below needs a one-time setup. `CREDENTIALS_KEY` must be set (printed by `gen:keys`); it encrypts every stored token. Each card on the Connections page says what's missing.
 
 **Google Drive and Gmail** (one Google Cloud project for both; it can be the same OAuth client as Google sign-in):
 
